@@ -168,6 +168,10 @@ Three things that were learned the hard way:
   top-level's `QWindow` and are placed by hand (`attachHdr()`, `placeHdr()`).
 - The overlay host only gets a transparent buffer when the top-level window has an alpha channel, so
   `Glass::install()` gives it one on Wayland even when the glass is off (it is then painted solid).
+- Not every graphics driver has a surface with 10 or more bits a channel. NVIDIA's has none for a Wayland
+  window: Qt finds no EGL config, the window gets no OpenGL context, and the picture would wait forever. So
+  `HdrVideoWindow::deepFormat()` tries first (10 bits, then 16) with a context of its own, and without such a format
+  HDR is not offered at all: `hdrPossible()` says no and the SDR version plays as before.
 - A 10-bit surface has no alpha channel here (Qt gets `XR30` from EGL whatever is asked for), so the HDR picture has
   square corners.
 

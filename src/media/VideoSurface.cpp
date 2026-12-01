@@ -131,16 +131,40 @@ public:
     std::function<void(int, int, int)> paint;
     HdrVideoWindow()
     {
-        QSurfaceFormat f = QSurfaceFormat::defaultFormat();
-        f.setRedBufferSize(10);
-        f.setGreenBufferSize(10);
-        f.setBlueBufferSize(10);
-        f.setAlphaBufferSize(2);
+        QSurfaceFormat f = deepFormat();
         f.setColorSpace(QColorSpace(QColorSpace::Bt2100Pq));
         f.setSwapInterval(0); // repaints are paced by the compositor's frame callbacks; a blocking swap would stall the interface
         setFormat(f);
         setFlag(Qt::WindowTransparentForInput); // the pointer belongs to the overlay host above it
     }
+
+    /// A surface format with at least 10 bits a channel that the graphics driver can really give, found by trying:
+    /// 10 bits first, then 16. Not every driver has one: NVIDIA's has none for a Wayland window (its EGL offers 8 bits
+    /// only there), and asking for one anyway leaves the window without an OpenGL context. Invalid (version 0)
+    /// when there is none; then HDR cannot be shown and is not offered.
+    static QSurfaceFormat deepFormat()
+    {
+        static const QSurfaceFormat found = [] {
+            for (int bits : {10, 16}) {
+                QSurfaceFormat f = QSurfaceFormat::defaultFormat();
+                f.setRedBufferSize(bits);
+                f.setGreenBufferSize(bits);
+                f.setBlueBufferSize(bits);
+                f.setAlphaBufferSize(bits == 10 ? 2 : 16);
+                QOpenGLContext probe;
+                probe.setFormat(f);
+                if (probe.create() && probe.format().redBufferSize() >= 10)
+                    return f;
+            }
+            qInfo("HDR: the graphics driver has no surface with 10 or more bits a channel; HDR videos are played as SDR");
+            QSurfaceFormat none;
+            none.setVersion(0, 0);
+            return none;
+        }();
+        return found;
+    }
+    static bool deepFormatExists() { return deepFormat().majorVersion() > 0 && !broken; }
+    static inline bool broken = false; // the window was shown and still got no OpenGL context: not tried again
 
 protected:
     void initializeGL() override
@@ -185,7 +209,7 @@ bool VideoSurface::hdrPossible(const QWidget *in)
     QString mode = Settings::Player::hdr.get();
     if (qEnvironmentVariableIsSet("GLASSTUBE_HDR"))
         mode = qEnvironmentVariableIntValue("GLASSTUBE_HDR") > 0 ? u"on"_s : u"off"_s;
-    if (mode == "off"_L1)
+    if (mode == "off"_L1 || !HdrVideoWindow::deepFormatExists())
         return false;
     // "auto": only when the screen is in HDR mode. On an SDR screen the compositor would map the HDR picture down
     // itself; YouTube's own SDR version looks better than that.
@@ -247,6 +271,16 @@ void VideoSurface::enterHdr()
     tellMpvTheTarget();
     Q_EMIT overlayHostChanged();
     update();
+    // The probe in deepFormat() should have said no already, but a driver can also fail later, when the window's
+    // surface is made. Then there is no renderer and the picture would wait forever: go back to the widget, where
+    // mpv maps the picture down, and do not offer HDR again.
+    QTimer::singleShot(3000, this, [this] {
+        if (!m_hdrOut || m_render || !isVisible() || !m_hdrWin->isExposed())
+            return;
+        qWarning("HDR: the HDR window got no OpenGL renderer; playing without HDR from now on");
+        HdrVideoWindow::broken = true;
+        leaveHdr();
+    });
 }
 
 // The two windows, made once and only hidden afterwards. The HDR window creates mpv's renderer itself, from its

@@ -78,8 +78,8 @@ static void askOutput(Asked &a, wl_output *screen, wl_display *display, wl_event
         for (int i = 0; i < 4 && !a.done; ++i)
             if (wl_display_roundtrip_queue(display, queue) < 0)
                 break;
-        if (!a.done) // with "done" the info object destroys itself
-            wl_proxy_destroy(reinterpret_cast<wl_proxy *>(info));
+        // "done" ends the object on the compositor's side; the proxy here is still ours to free
+        wl_proxy_destroy(reinterpret_cast<wl_proxy *>(info));
     }
     wp_image_description_v1_destroy(desc);
     wp_color_management_output_v1_destroy(output);
