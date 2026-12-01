@@ -22,6 +22,7 @@
 #include "folders/VideoFolder.h"
 #include "library/Library.h"
 #include "media/MediaCache.h"
+#include "media/HdrScreen.h"
 #include "media/VideoSurface.h"
 #include "model/Duration.h"
 #include "notes/NoteEditor.h"
@@ -2018,6 +2019,50 @@ private Q_SLOTS:
         w->page()->back();
         QTRY_VERIFY(shorts() == before);
     }
+    // Without an HDR screen everything stays as it was: no HDR window, and so the SDR format. The screen the tests
+    // run on is an SDR one, whatever the graphics driver could do.
+    void noHdrWithoutAnHdrScreen()
+    {
+        // The rule for a screen: HDR mode means it goes well above its own white.
+        QVERIFY(!HdrScreen::Info {}.hdr()); // the compositor said nothing (no color management, X11)
+        QVERIFY(!(HdrScreen::Info {true, 200, 200}.hdr())); // KWin, a screen in SDR mode
+        QVERIFY(!(HdrScreen::Info {true, 220, 200}.hdr()));
+        QVERIFY((HdrScreen::Info {true, 980, 191}.hdr())); // KWin, the same screen in HDR mode
+        QVERIFY(!(HdrScreen::Info {true, 980, 0}.hdr()));
+
+        const QByteArray env = qgetenv("GLASSTUBE_HDR");
+        const bool had = qEnvironmentVariableIsSet("GLASSTUBE_HDR");
+        qunsetenv("GLASSTUBE_HDR");
+        QWidget top;
+        top.setAttribute(Qt::WA_TranslucentBackground);
+        top.resize(320, 180);
+        top.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&top));
+        QVERIFY(!HdrScreen::of(top.screen()).hdr());
+        QVERIFY(!VideoSurface::hdrPossible(nullptr));
+        Settings::Player::hdr.set(u"auto"_s);
+        QVERIFY(!VideoSurface::hdrPossible(&top)); // automatic follows the screen
+        Settings::Player::hdr.set(u"off"_s);
+        QVERIFY(!VideoSurface::hdrPossible(&top));
+        Settings::Player::hdr.set(u"on"_s);
+        qputenv("GLASSTUBE_HDR", "0");
+        QVERIFY(!VideoSurface::hdrPossible(&top)); // the variable goes before the setting
+        // A graphics driver without a deep surface: not even "on" gets HDR. (Where the driver the tests run on has
+        // one, "on" alone does, which shows that it is the driver that decides here.)
+        qputenv("GLASSTUBE_HDR", "1");
+        const bool driverCan = VideoSurface::hdrPossible(&top);
+        qputenv("GLASSTUBE_HDR_DRIVER", "none");
+        QVERIFY(!VideoSurface::hdrPossible(&top));
+        qunsetenv("GLASSTUBE_HDR_DRIVER");
+        QCOMPARE(VideoSurface::hdrPossible(&top), driverCan);
+        QWidget opaque; // no alpha channel in the window: the controls could not be laid over an HDR picture
+        opaque.show();
+        qputenv("GLASSTUBE_HDR", "1");
+        QVERIFY(!VideoSurface::hdrPossible(&opaque));
+        Settings::Player::hdr.reset();
+        had ? qputenv("GLASSTUBE_HDR", env) : qunsetenv("GLASSTUBE_HDR");
+    }
+
     // HDR: the SDR format wins at equal size (it shows washed out on an SDR screen), unless the caller will show HDR.
     void hdrFormatWhenShownAsHdr()
     {

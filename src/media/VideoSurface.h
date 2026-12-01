@@ -64,6 +64,9 @@ public:
     /// (GLASSTUBE_HDR=1 or =0 overrides the setting), the platform can do it, and on "automatic" the screen the window
     /// is on is in HDR mode. Ask before choosing a stream: StreamResolver takes the HDR format only when this says yes.
     static bool hdrPossible(const QWidget *in);
+    /// An HDR window that got no renderer turns HDR off until the app is started again; this turns it back on.
+    /// For the tests, which share one process.
+    static void forgetHdrFailure();
     /// Call before open(): the stream that follows is an HDR one and is to be shown as HDR (see the class comment),
     /// or it is not. Switching in the middle of a file works too.
     void setHdrOutput(bool on);

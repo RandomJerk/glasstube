@@ -179,6 +179,9 @@ Three things that were learned the hard way:
   that context: `PlainGl` looks the few OpenGL calls up by name, and mpv is told `dither-depth=no` (it cannot tell
   how deep a float surface is and would round to 8 bits). It is optional at build time (needs wayland-egl and Qt's
   platform headers, `GLASSTUBE_OWN_EGL`); `GLASSTUBE_HDR_EGL=1` picks it on any driver, for trying it out.
+- For the tests, `GLASSTUBE_HDR_DRIVER=none` stands in for a driver without any deep surface and `=broken` for
+  one whose HDR window gets no renderer: `noHdrWithoutAnHdrScreen` and `hdrWindowWithoutRendererGoesBack` see
+  both ways back to SDR with them.
 - A 10-bit surface has no alpha channel here (Qt gets `XR30` from EGL whatever is asked for), so the HDR picture has
   square corners.
 

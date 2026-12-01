@@ -282,7 +282,10 @@ bool VideoSurface::hdrPossible(const QWidget *in)
         mode = qEnvironmentVariableIntValue("GLASSTUBE_HDR") > 0 ? u"on"_s : u"off"_s;
     if (mode == "off"_L1 || s_hdrBroken)
         return false;
-    if (!HdrVideoWindow::deepFormatExists() && !HdrEglWindow::possible()) {
+    // GLASSTUBE_HDR_DRIVER=none stands in for a graphics driver without any deep surface (and =broken, in
+    // createRender(), for one whose HDR window gets no renderer), so that the tests can see both ways back to SDR.
+    const bool none = qEnvironmentVariable("GLASSTUBE_HDR_DRIVER") == "none"_L1;
+    if (none || (!HdrVideoWindow::deepFormatExists() && !HdrEglWindow::possible())) {
         static bool said = false;
         if (!said)
             qInfo("HDR: the graphics driver has no window surface deeper than 8 bits; HDR videos are played as SDR");
@@ -292,6 +295,11 @@ bool VideoSurface::hdrPossible(const QWidget *in)
     // "auto": only when the screen is in HDR mode. On an SDR screen the compositor would map the HDR picture down
     // itself; YouTube's own SDR version looks better than that.
     return mode == "on"_L1 || HdrScreen::of(in->window()->screen()).hdr();
+}
+
+void VideoSurface::forgetHdrFailure()
+{
+    s_hdrBroken = false;
 }
 
 QWidget *VideoSurface::overlayHost()
@@ -1192,7 +1200,7 @@ static mpv_render_param nativeDisplay()
 // window's, and when the picture changes over between the two.
 void VideoSurface::createRender()
 {
-    if (m_render)
+    if (m_render || (m_hdrOut && qEnvironmentVariable("GLASSTUBE_HDR_DRIVER") == "broken"_L1))
         return;
     mpv_opengl_init_params gl {getProc, nullptr};
     const mpv_render_param display = nativeDisplay();
