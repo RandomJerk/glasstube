@@ -4,9 +4,12 @@
 #include "theme/Glass.h"
 
 #include <QApplication>
+#include <QElapsedTimer>
 #include <QEvent>
+#include <QEventLoop>
 #include <QPainter>
 #include <QStyle>
+#include <QTimer>
 #include <QWindow>
 
 #include <KWindowEffects>
@@ -18,6 +21,33 @@ Glass::Glass(QWidget *window)
     setObjectName(QStringLiteral("glass"));
 }
 
+// KWindowSystem learns that the compositor can blur from an event that arrives a moment after the app connects
+// (on Plasma 6.8, the "capabilities" event of ext_background_effect_manager_v1). Asked while the main window is
+// being built, the answer is still "no". On Wayland, wait up to half a second for it, once.
+static bool blurAvailable()
+{
+    static bool known = false;
+    if (known || KWindowEffects::isEffectAvailable(KWindowEffects::BlurBehind))
+        return known = true;
+    if (QGuiApplication::platformName() != QLatin1String("wayland"))
+        return false;
+    static bool waited = false;
+    if (waited)
+        return false;
+    waited = true;
+    QEventLoop loop;
+    QElapsedTimer clock;
+    clock.start();
+    QTimer poll;
+    QObject::connect(&poll, &QTimer::timeout, &loop, [&] {
+        if (KWindowEffects::isEffectAvailable(KWindowEffects::BlurBehind) || clock.elapsed() > 500)
+            loop.quit();
+    });
+    poll.start(10);
+    loop.exec(QEventLoop::ExcludeUserInputEvents);
+    return known = KWindowEffects::isEffectAvailable(KWindowEffects::BlurBehind);
+}
+
 Glass *Glass::install(QWidget *window, bool enabled)
 {
     auto *g = new Glass(window);
@@ -25,7 +55,7 @@ Glass *Glass::install(QWidget *window, bool enabled)
         return g;
 
     // Offscreen rendering (screenshots) has no compositor: stay solid there.
-    if (!KWindowEffects::isEffectAvailable(KWindowEffects::BlurBehind))
+    if (!blurAvailable())
         return g;
 
     // Kvantum turns the attribute on itself while polishing, if its theme is translucent.

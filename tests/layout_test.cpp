@@ -10,6 +10,7 @@
 #include "player/OverlayButton.h"
 #include "player/PlayerOverlay.h"
 #include "theme/FrameClock.h"
+#include "theme/Glass.h"
 #include "theme/Spring.h"
 #include "watch/WatchPage.h"
 #include "widgets/FlowLayout.h"
@@ -25,6 +26,8 @@
 #include <QTabBar>
 #include <QTest>
 #include <QToolBar>
+
+#include <KWindowEffects>
 
 #include <clocale>
 using namespace Qt::StringLiterals;
@@ -123,6 +126,14 @@ private Q_SLOTS:
         QVERIFY(QTest::qWaitForWindowActive(w));
     }
     void cleanupTestCase() { delete w; }
+
+    // KWin 6.8 tells the app it can blur a moment after the app connects; the window is built before that (#8).
+    void glassWhereTheCompositorBlurs()
+    {
+        QTRY_VERIFY_WITH_TIMEOUT(KWindowEffects::isEffectAvailable(KWindowEffects::BlurBehind), 3000);
+        QVERIFY(Glass::of(w) && Glass::of(w)->active());
+        QVERIFY(w->testAttribute(Qt::WA_TranslucentBackground));
+    }
 
     void matrix_data()
     {
