@@ -3,12 +3,14 @@
 
 #include "media/VideoSurface.h"
 
+#include "media/HdrScreen.h"
 #include "media/MediaCache.h"
 #include "settings/Settings.h"
 #include "youtube/StreamResolver.h"
 #include "youtube/YouTube.h"
 
 #include <QBitmap>
+#include <QColorSpace>
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDBusConnection>
@@ -16,7 +18,6 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QGuiApplication>
-#include <QSet>
 #include <QImage>
 #include <QOpenGLContext>
 #include <QOpenGLExtraFunctions>
@@ -24,11 +25,14 @@
 #include <QOpenGLFunctions>
 #include <QOpenGLShaderProgram>
 #include <QOpenGLVertexArrayObject>
+#include <QOpenGLWindow>
 #include <QPainter>
+#include <QSet>
 #include <QThreadPool>
 #include <QTimer>
 #include <QVarLengthArray>
 #include <QVector2D>
+#include <QWindow>
 
 #include <cmath>
 #include <mpv/client.h>
@@ -116,6 +120,334 @@ private:
 };
 }
 
+// The window an HDR video is drawn into: 10 bits a channel and tagged BT.2020/PQ. From the color space in the
+// format, Qt on Wayland tells the compositor what the pixels mean (wp_color_management_v1), and the compositor shows
+// them as HDR next to the sRGB windows around. VideoSurface gives it the three things to do: `init` once its OpenGL
+// context exists, `paint` for every frame, `gone` just before the context is destroyed.
+class HdrVideoWindow : public QOpenGLWindow
+{
+public:
+    std::function<void()> init, gone;
+    std::function<void(int, int, int)> paint;
+    HdrVideoWindow()
+    {
+        QSurfaceFormat f = QSurfaceFormat::defaultFormat();
+        f.setRedBufferSize(10);
+        f.setGreenBufferSize(10);
+        f.setBlueBufferSize(10);
+        f.setAlphaBufferSize(2);
+        f.setColorSpace(QColorSpace(QColorSpace::Bt2100Pq));
+        f.setSwapInterval(0); // repaints are paced by the compositor's frame callbacks; a blocking swap would stall the interface
+        setFormat(f);
+        setFlag(Qt::WindowTransparentForInput); // the pointer belongs to the overlay host above it
+    }
+
+protected:
+    void initializeGL() override
+    {
+        connect(context(), &QOpenGLContext::aboutToBeDestroyed, this, [this] { gone(); }, Qt::DirectConnection);
+        init();
+    }
+    void paintGL() override
+    {
+        const qreal dpr = devicePixelRatio();
+        paint(int(defaultFramebufferObject()), qRound(width() * dpr), qRound(height() * dpr));
+    }
+};
+
+namespace
+{
+/// The second window, above the picture: the player's controls and captions are moved into it. Transparent wherever
+/// they draw nothing; a QWidget would otherwise fill itself with the window color.
+class OverlayHost : public QWidget
+{
+public:
+    using QWidget::QWidget;
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.setCompositionMode(QPainter::CompositionMode_Source);
+        p.fillRect(rect(), Qt::transparent);
+    }
+};
+}
+
+bool VideoSurface::hdrPossible(const QWidget *in)
+{
+    // Wayland for the color management, and a top-level with an alpha channel: only inside one does Qt give the
+    // overlay host a transparent buffer (in an opaque one every buffer is XRGB, and the host would be a black sheet
+    // over the picture). Glass::install() turns the attribute on.
+    if (!in || QGuiApplication::platformName() != "wayland"_L1 || !in->window()->testAttribute(Qt::WA_TranslucentBackground))
+        return false;
+    // The setting decides ("auto", "on", "off"); GLASSTUBE_HDR=1 or =0 overrides it, for trying things out.
+    QString mode = Settings::Player::hdr.get();
+    if (qEnvironmentVariableIsSet("GLASSTUBE_HDR"))
+        mode = qEnvironmentVariableIntValue("GLASSTUBE_HDR") > 0 ? u"on"_s : u"off"_s;
+    if (mode == "off"_L1)
+        return false;
+    // "auto": only when the screen is in HDR mode. On an SDR screen the compositor would map the HDR picture down
+    // itself; YouTube's own SDR version looks better than that.
+    return mode == "on"_L1 || HdrScreen::of(in->window()->screen()).hdr();
+}
+
+QWidget *VideoSurface::overlayHost()
+{
+    return m_hdrOut && m_overHost ? m_overHost : this;
+}
+
+void VideoSurface::setHdrOutput(bool on)
+{
+    m_hdrWish = on;
+    if (!m_mpv || on == m_hdrOut)
+        return; // before the first show: initializeGL() looks at the wish
+    on ? enterHdr() : leaveHdr();
+}
+
+// m_render lives in the HDR window's context while HDR is shown, and in the widget's otherwise. Everything that
+// touches it outside paintGL()/paintHdr() goes through these two.
+bool VideoSurface::renderCurrent()
+{
+    if (m_hdrOut) {
+        if (!m_hdrWin || !m_hdrWin->context())
+            return false;
+        m_hdrWin->makeCurrent();
+        return true;
+    }
+    if (!context())
+        return false;
+    makeCurrent();
+    return true;
+}
+
+void VideoSurface::renderDone()
+{
+    m_hdrOut ? m_hdrWin->doneCurrent() : doneCurrent();
+}
+
+// From the widget to the HDR window: mpv's renderer is freed in the widget's context and made anew in the window's
+// (at once if that context exists already, else from the window's initializeGL()), the two windows are put in place,
+// and mpv is told to write BT.2020/PQ instead of mapping the picture down to sRGB.
+void VideoSurface::enterHdr()
+{
+    if (m_hdrOut)
+        return;
+    m_revive = m_render != nullptr;
+    releaseRenderContext(); // the widget's
+    m_hdrOut = true;
+    if (!m_hdrWin) {
+        makeHdrWindows();
+    } else if (m_hdrWin->context()) {
+        m_hdrWin->makeCurrent();
+        createRender();
+        m_hdrWin->doneCurrent();
+    }
+    attachHdr();
+    tellMpvTheTarget();
+    Q_EMIT overlayHostChanged();
+    update();
+}
+
+// The two windows, made once and only hidden afterwards. The HDR window creates mpv's renderer itself, from its
+// initializeGL(), since its OpenGL context only exists once it is shown.
+void VideoSurface::makeHdrWindows()
+{
+    m_hdrWin = new HdrVideoWindow;
+    m_hdrWin->init = [this] { createRender(); };
+    m_hdrWin->paint = [this](int fbo, int w, int h) { paintHdr(fbo, w, h); };
+    m_hdrWin->gone = [this] {
+        if (m_hdrOut && m_render) {
+            mpv_render_context_free(m_render);
+            m_render = nullptr;
+        }
+    };
+    m_overHost = new OverlayHost(nullptr, Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus);
+    m_overHost->setAttribute(Qt::WA_TranslucentBackground);
+    m_overHost->setAttribute(Qt::WA_NoSystemBackground);
+    m_overHost->setAttribute(Qt::WA_ShowWithoutActivating);
+    m_overHost->setMouseTracking(true);
+    m_overHost->winId();
+    // The host is never the active window, and a style's colors for inactive windows are grey (the seek bar's
+    // accent turned dark grey): it gets the main window's colors, with the active ones used for both.
+    QPalette pal = window()->palette();
+    for (int role = 0; role < QPalette::NColorRoles; ++role)
+        pal.setBrush(QPalette::Inactive, QPalette::ColorRole(role), pal.brush(QPalette::Active, QPalette::ColorRole(role)));
+    m_overHost->setPalette(pal);
+    m_overHost->setFont(window()->font());
+}
+
+// What mpv renders for: BT.2020/PQ up to what the screen can show at its brightest (mpv maps brighter parts of the
+// video down to that) while HDR is shown; otherwise its own choice, which is sRGB here.
+void VideoSurface::tellMpvTheTarget()
+{
+    if (!m_hdrOut) {
+        set("target-prim", "auto");
+        set("target-trc", "auto");
+        set("target-peak", "auto");
+        return;
+    }
+    int peak = qEnvironmentVariableIntValue("GLASSTUBE_HDR_PEAK");
+    if (peak <= 0) {
+        const HdrScreen::Info screen = HdrScreen::of(window()->screen());
+        peak = screen.hdr() ? qRound(screen.max) : 1000;
+    }
+    set("target-prim", "bt.2020");
+    set("target-trc", "pq");
+    set("target-peak", QByteArray::number(peak));
+}
+
+// And back: the renderer returns to the widget, the two windows are hidden (they are kept for the next time), and
+// mpv maps an HDR picture down again.
+void VideoSurface::leaveHdr()
+{
+    if (!m_hdrOut)
+        return;
+    if (m_render && m_hdrWin->context()) {
+        m_hdrWin->makeCurrent();
+        mpv_render_context_free(m_render);
+        m_render = nullptr;
+        m_hdrWin->doneCurrent();
+        m_revive = true;
+    }
+    m_hdrOut = false;
+    m_hdrWish = false;
+    Q_EMIT overlayHostChanged(); // while the host is still shown
+    m_hdrWin->hide();
+    m_overHost->hide();
+    tellMpvTheTarget();
+    if (context()) { // contexts are shared, so the widget keeps its own when it moves to another top-level
+        makeCurrent();
+        createRender();
+        doneCurrent();
+    }
+    update();
+}
+
+// The two windows are children of the top-level's QWindow, not of this widget: QWidget::createWindowContainer() would
+// turn every ancestor of the picture into a native window too, and repainting all of those made playback stutter
+// (the HDR window got 5 to 10 frames a second). So they do not follow the widget by themselves: this is called
+// whenever it is shown, and placeHdr() whenever it may have moved.
+void VideoSurface::attachHdr()
+{
+    QWindow *top = window()->windowHandle();
+    if (!top || !isVisible())
+        return; // showEvent() comes back here
+    if (!window()->testAttribute(Qt::WA_TranslucentBackground)) { // nothing transparent could be drawn over the picture
+        leaveHdr();
+        return;
+    }
+    if (m_hdrWin->parent() != top)
+        m_hdrWin->setParent(top);
+    if (m_overHost->windowHandle()->parent() != top)
+        m_overHost->windowHandle()->setParent(top);
+    placeHdr();
+    m_hdrWin->show();
+    m_overHost->show();
+    m_overHost->windowHandle()->raise();
+}
+
+// Where the widget is inside its top-level. An ancestor can move it without any event reaching the widget (a
+// layout, a scroll), so frameReady() calls this for every frame; it does nothing when the place is the same.
+void VideoSurface::placeHdr()
+{
+    if (!m_hdrOut || !m_hdrWin)
+        return;
+    const QRect r(mapTo(window(), QPoint(0, 0)), size());
+    if (m_hdrWin->geometry() != r)
+        m_hdrWin->setGeometry(r);
+    if (m_overHost->geometry() != r)
+        m_overHost->setGeometry(r);
+}
+
+// What the HDR window paints: the frame, straight into the window's 10-bit framebuffer. The internal format is passed
+// to mpv so that it renders at that depth instead of assuming 8 bits.
+void VideoSurface::paintHdr(int fbo, int w, int h)
+{
+    auto *f = QOpenGLContext::currentContext()->functions();
+    f->glClearColor(0, 0, 0, 1);
+    f->glClear(GL_COLOR_BUFFER_BIT);
+    f->glDisable(GL_BLEND);
+    if (!m_render || !m_hdrOut)
+        return;
+    mpv_opengl_fbo target {fbo, w, h, 0x8059 /* GL_RGB10_A2 */};
+    int flip = 1;
+    mpv_render_param params[] = {
+        {MPV_RENDER_PARAM_OPENGL_FBO, &target},
+        {MPV_RENDER_PARAM_FLIP_Y, &flip},
+        {MPV_RENDER_PARAM_INVALID, nullptr},
+    };
+    mpv_render_context_render(m_render, params);
+    // Opaque, except for the rounded corners, as in the widget.
+    f->glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    f->glDisable(GL_SCISSOR_TEST);
+    f->glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
+    f->glClearColor(0, 0, 0, 1);
+    f->glClear(GL_COLOR_BUFFER_BIT);
+    f->glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    // No rounded corners here: Qt only gets 10-bit (and 16-bit) surfaces WITHOUT an alpha channel from EGL on
+    // Wayland (XR30 / XB48, whatever alpha size is asked for; measured), so cut corners come out black, not clear.
+    // cutCornersWith() stays for the day a surface with alpha can be had.
+}
+
+// For screenshots and thumbnails of an HDR video: a picture in BT.2020/PQ, 16 bits a channel, as sRGB.
+// Each value goes through the PQ curve to light (a table, in multiples of plain white = 203 nits), the colors from
+// BT.2020 to BT.709, and brightness above white is rolled off (Reinhard, up to `peakNits`) rather than cut, so that
+// highlights keep their shape. Then the sRGB curve.
+static QImage pqToSrgb(const QImage &in, double peakNits)
+{
+    const QImage src = in.convertToFormat(QImage::Format_RGBA64);
+    QImage out(src.size(), QImage::Format_RGB888);
+    static std::vector<float> linear; // PQ code value -> multiples of plain white (203 nits)
+    if (linear.empty()) {
+        linear.resize(65536);
+        const double m1 = 0.1593017578125, m2 = 78.84375, c1 = 0.8359375, c2 = 18.8515625, c3 = 18.6875;
+        for (int i = 0; i < 65536; ++i) {
+            const double p = std::pow(i / 65535.0, 1 / m2);
+            linear[i] = float(10000.0 * std::pow(qMax(p - c1, 0.0) / (c2 - c3 * p), 1 / m1) / 203.0);
+        }
+    }
+    const float white = float(qMax(1.0, peakNits / 203.0)), w2 = white * white;
+    const auto toByte = [](float v) {
+        v = qBound(0.0f, v, 1.0f);
+        v = v <= 0.0031308f ? 12.92f * v : 1.055f * std::pow(v, 1 / 2.4f) - 0.055f;
+        return uchar(v * 255.0f + 0.5f);
+    };
+    for (int y = 0; y < src.height(); ++y) {
+        const auto *from = reinterpret_cast<const quint16 *>(src.constScanLine(y));
+        uchar *to = out.scanLine(y);
+        for (int x = 0; x < src.width(); ++x, from += 4, to += 3) {
+            const float r2 = linear[from[0]], g2 = linear[from[1]], b2 = linear[from[2]];
+            float c[3] = {1.6605f * r2 - 0.5876f * g2 - 0.0728f * b2, -0.1246f * r2 + 1.1329f * g2 - 0.0083f * b2, -0.0182f * r2 - 0.1006f * g2 + 1.1187f * b2};
+            const float most = qMax(c[0], qMax(c[1], c[2]));
+            const float scale = most > 0 ? (most * (1 + most / w2) / (1 + most)) / most : 1; // Reinhard, on the brightest channel
+            for (int k = 0; k < 3; ++k)
+                to[k] = toByte(c[k] * scale);
+        }
+    }
+    return out;
+}
+
+QImage VideoSurface::grab()
+{
+    if (!m_hdrOut)
+        return grabFramebuffer();
+    return renderOnce(size() * devicePixelRatioF());
+}
+
+bool VideoSurface::event(QEvent *e)
+{
+    // Moving to another top-level (picture-in-picture and back): the two windows are taken out of the old one,
+    // which may be destroyed, and attachHdr() puts them into the new one when this widget is shown there.
+    if (e->type() == QEvent::ParentAboutToChange && m_hdrOut && m_hdrWin) {
+        m_hdrWin->hide();
+        m_overHost->hide();
+        m_hdrWin->setParent(nullptr);
+        m_overHost->windowHandle()->setParent(nullptr);
+    }
+    return QOpenGLWidget::event(e);
+}
+
 VideoSurface::VideoSurface(QWidget *parent)
     : QOpenGLWidget(parent)
 {
@@ -133,12 +465,18 @@ void VideoSurface::updateAwake()
 void VideoSurface::showEvent(QShowEvent *e)
 {
     QOpenGLWidget::showEvent(e);
+    if (m_hdrOut && m_hdrWin)
+        attachHdr();
     updateAwake();
 }
 
 void VideoSurface::hideEvent(QHideEvent *e)
 {
     QOpenGLWidget::hideEvent(e);
+    if (m_hdrOut && m_hdrWin) {
+        m_hdrWin->hide();
+        m_overHost->hide();
+    }
     updateAwake();
 }
 
@@ -150,6 +488,16 @@ VideoSurface::~VideoSurface()
     if (m_context)
         disconnect(m_context, &QOpenGLContext::aboutToBeDestroyed, this, &VideoSurface::releaseRenderContext);
     releaseRenderContext();
+    if (m_hdrWin) {
+        if (m_hdrWin->context()) {
+            m_hdrWin->makeCurrent();
+            m_cutHdr.reset();
+            m_vaoHdr.reset();
+            m_hdrWin->doneCurrent();
+        }
+        m_hdrWin->gone = [] { };
+        delete m_hdrWin;
+    }
     if (m_mpv)
         mpv_terminate_destroy(m_mpv);
 }
@@ -254,8 +602,17 @@ QString VideoSurface::gpuDecoder() const
 
 QString VideoSurface::videoFacts() const
 {
-    return u"%1 %2x%3 %4 fps"_s.arg(property("video-format"), property("video-params/w"), property("video-params/h"),
-                                    QString::number(property("container-fps").toDouble(), 'f', 0));
+    return u"%1 %2x%3 %4 fps \u00b7 %5"_s.arg(property("video-format"), property("video-params/w"), property("video-params/h"),
+                                              QString::number(property("container-fps").toDouble(), 'f', 0), dynamicRange());
+}
+
+// What is really happening, not what a setting says. The stream is HDR when mpv decodes PQ or HLG;
+// this surface always hands the desktop an sRGB picture, so an HDR stream is shown tone-mapped ("HDR -> SDR").
+QString VideoSurface::dynamicRange() const
+{
+    const QString gamma = property("video-params/gamma");
+    const bool hdrStream = gamma == "pq"_L1 || gamma == "hlg"_L1;
+    return !hdrStream ? u"SDR"_s : m_hdrOut ? u"HDR"_s : u"HDR \u2192 SDR"_s;
 }
 
 void VideoSurface::beginLoading()
@@ -512,17 +869,20 @@ void VideoSurface::screenshot(const QString &file, std::function<void(bool)> don
 
 QImage VideoSurface::renderOnce(const QSize &size)
 {
-    if (!m_render || !context())
+    if (!m_render || !renderCurrent())
         return {};
-    makeCurrent();
     QImage img;
     {
-        auto *f = context()->functions();
-        QOpenGLFramebufferObject target(size);
+        auto *f = QOpenGLContext::currentContext()->functions();
+        // As HDR, mpv writes BT.2020/PQ: 16 bits a channel keep the steps fine, and it is mapped to sRGB afterwards.
+        QOpenGLFramebufferObjectFormat format;
+        if (m_hdrOut)
+            format.setInternalTextureFormat(0x805B /* GL_RGBA16 */);
+        QOpenGLFramebufferObject target(size, format);
         if (target.isValid()) {
             f->glDisable(GL_BLEND);
             f->glBlendFunc(GL_ONE, GL_ZERO);
-            mpv_opengl_fbo fbo {int(target.handle()), size.width(), size.height(), 0};
+            mpv_opengl_fbo fbo {int(target.handle()), size.width(), size.height(), m_hdrOut ? 0x805B : 0};
             int flip = 1, wait = 0;
             mpv_render_param params[] = {
                 {MPV_RENDER_PARAM_OPENGL_FBO, &fbo},
@@ -531,11 +891,11 @@ QImage VideoSurface::renderOnce(const QSize &size)
                 {MPV_RENDER_PARAM_INVALID, nullptr},
             };
             if (mpv_render_context_render(m_render, params) >= 0)
-                img = target.toImage().convertToFormat(QImage::Format_RGB888);
+                img = m_hdrOut ? pqToSrgb(target.toImage(), property("target-peak").toDouble()) : target.toImage().convertToFormat(QImage::Format_RGB888);
         }
     }
-    doneCurrent();
-    update();
+    renderDone();
+    m_hdrOut ? m_hdrWin->requestUpdate() : update();
     return img;
 }
 
@@ -579,6 +939,7 @@ void VideoSurface::setCornerRadius(int px)
 void VideoSurface::resizeEvent(QResizeEvent *e)
 {
     updateMask();
+    placeHdr();
     QOpenGLWidget::resizeEvent(e);
 }
 
@@ -602,7 +963,14 @@ void VideoSurface::updateMask()
 
 void VideoSurface::cutCorners(const QSize &pixels, qreal dpr)
 {
-    auto *f = context()->functions();
+    cutCornersWith(m_cut, m_vao, pixels, dpr);
+}
+
+// The same for whichever context is current, each with a program of its own
+void VideoSurface::cutCornersWith(std::unique_ptr<QOpenGLShaderProgram> &m_cut, std::unique_ptr<QOpenGLVertexArrayObject> &m_vao, const QSize &pixels,
+                                  qreal dpr)
+{
+    auto *f = QOpenGLContext::currentContext()->functions();
     if (!m_cut) {
         m_cut = std::make_unique<QOpenGLShaderProgram>();
         m_cut->addShaderFromSourceCode(QOpenGLShader::Vertex, R"(#version 330 core
@@ -640,18 +1008,37 @@ void VideoSurface::initializeGL()
     const bool first = !m_mpv;
     if (first)
         start();
-    mpv_opengl_init_params gl {getProc, nullptr};
-    // mpv's VA-API interop opens its VA display from the native one; without it direct vaapi never starts
-    // and mpv falls back to vaapi-copy or the processor (issue #2).
-    mpv_render_param display {MPV_RENDER_PARAM_INVALID, nullptr};
+    if (m_hdrWish)
+        enterHdr();
+    else
+        createRender();
+    if (first)
+        load();
+}
+
+// mpv's VA-API interop opens its VA display from the native one; without it direct vaapi never starts
+// and mpv falls back to vaapi-copy or the processor (issue #2).
+static mpv_render_param nativeDisplay()
+{
 #if QT_CONFIG(wayland)
     if (auto *wl = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>())
-        display = {MPV_RENDER_PARAM_WL_DISPLAY, wl->display()};
+        return {MPV_RENDER_PARAM_WL_DISPLAY, wl->display()};
 #endif
 #if QT_CONFIG(xcb)
-    if (auto *x11 = qGuiApp->nativeInterface<QNativeInterface::QX11Application>(); x11 && !display.data)
-        display = {MPV_RENDER_PARAM_X11_DISPLAY, x11->display()};
+    if (auto *x11 = qGuiApp->nativeInterface<QNativeInterface::QX11Application>())
+        return {MPV_RENDER_PARAM_X11_DISPLAY, x11->display()};
 #endif
+    return {MPV_RENDER_PARAM_INVALID, nullptr};
+}
+
+// mpv's OpenGL renderer, for the context that is current. Called from the widget's initializeGL(), from the HDR
+// window's, and when the picture changes over between the two.
+void VideoSurface::createRender()
+{
+    if (m_render)
+        return;
+    mpv_opengl_init_params gl {getProc, nullptr};
+    const mpv_render_param display = nativeDisplay();
     mpv_render_param params[] = {
         {MPV_RENDER_PARAM_API_TYPE, const_cast<char *>(MPV_RENDER_API_TYPE_OPENGL)},
         {MPV_RENDER_PARAM_OPENGL_INIT_PARAMS, &gl},
@@ -670,30 +1057,49 @@ void VideoSurface::initializeGL()
             QMetaObject::invokeMethod(s, &VideoSurface::frameReady, Qt::QueuedConnection);
         },
         this);
-    if (first)
-        load();
+    // mpv gives the picture up ("Video: no video") when its renderer goes away in the middle of a file;
+    // choosing the track again brings it back.
+    if (m_revive && !m_file.isEmpty() && m_decode) {
+        set("vid", "no");
+        set("vid", "auto");
+    }
+    m_revive = false;
 }
 
 void VideoSurface::frameReady()
 {
     if (isVisible()) {
-        update();
+        if (m_hdrOut) {
+            placeHdr(); // an ancestor may have moved it
+            m_hdrWin->requestUpdate();
+        } else {
+            update();
+        }
         return;
     }
     // In a hidden tab: consume the frame without drawing it, or mpv stalls waiting for us.
     if (!m_render || !(mpv_render_context_update(m_render) & MPV_RENDER_UPDATE_FRAME))
         return;
-    makeCurrent();
+    if (!renderCurrent())
+        return;
     int skip = 1;
     mpv_render_param params[] = {{MPV_RENDER_PARAM_SKIP_RENDERING, &skip}, {MPV_RENDER_PARAM_INVALID, nullptr}};
     mpv_render_context_render(m_render, params);
-    doneCurrent();
+    renderDone();
 }
 
 void VideoSurface::releaseRenderContext()
 {
     if (!m_render)
         return;
+    if (m_hdrOut) { // it lives in the HDR window's context
+        if (renderCurrent()) {
+            mpv_render_context_free(m_render);
+            m_render = nullptr;
+            renderDone();
+        }
+        return;
+    }
     makeCurrent();
     mpv_render_context_free(m_render);
     m_render = nullptr;
@@ -705,13 +1111,20 @@ void VideoSurface::releaseRenderContext()
 void VideoSurface::paintGL()
 {
     auto *f = context()->functions();
+    // As HDR the picture is drawn by the window above this widget. The widget itself is left
+    // clear: painted black, it showed as a dark rim where that window's rounded corners fade out.
+    if (m_hdrOut) {
+        f->glClearColor(0, 0, 0, 0);
+        f->glClear(GL_COLOR_BUFFER_BIT);
+        return;
+    }
     f->glClearColor(0, 0, 0, 1);
     f->glClear(GL_COLOR_BUFFER_BIT);
     // Qt enters paintGL with blending on; mpv assumes it is off, and its video passes
     // turn to noise as soon as any blend mode has been set (subtitles, rounded corners).
     f->glDisable(GL_BLEND);
     f->glBlendFunc(GL_ONE, GL_ZERO);
-    if (m_render) {
+    if (m_render && !m_hdrOut) { // as HDR it is drawn by the window above this widget
         const qreal dpr = devicePixelRatioF();
         mpv_opengl_fbo fbo {int(defaultFramebufferObject()), qRound(width() * dpr), qRound(height() * dpr), 0};
         int flip = 1;

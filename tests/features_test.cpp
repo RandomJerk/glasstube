@@ -2018,6 +2018,64 @@ private Q_SLOTS:
         w->page()->back();
         QTRY_VERIFY(shorts() == before);
     }
+    // HDR: the SDR format wins at equal size (it shows washed out on an SDR screen), unless the caller will show HDR.
+    void hdrFormatWhenShownAsHdr()
+    {
+        const auto f = [](const char *id, int h, const char *v, const char *range, double fps = 60) {
+            return QJsonObject {{u"format_id"_s, QLatin1String(id)},
+                                {u"protocol"_s, u"https"_s},
+                                {u"url"_s, u"https://x.googlevideo.com/"_s + QLatin1String(id)},
+                                {u"width"_s, h * 16 / 9},
+                                {u"height"_s, h},
+                                {u"fps"_s, fps},
+                                {u"vcodec"_s, QLatin1String(v)},
+                                {u"acodec"_s, u"none"_s},
+                                {u"dynamic_range"_s, QLatin1String(range)},
+                                {u"tbr"_s, 1000.0},
+                                {u"filesize"_s, 1000000}};
+        };
+        QJsonObject audio {{u"format_id"_s, u"140"_s}, {u"protocol"_s, u"https"_s}, {u"url"_s, u"https://x.googlevideo.com/140"_s},
+                           {u"vcodec"_s, u"none"_s},   {u"acodec"_s, u"mp4a"_s},    {u"tbr"_s, 128.0},
+                           {u"filesize"_s, 1000}};
+        const QJsonObject o {{u"id"_s, u"hdrhdrhdrh1"_s},
+                             {u"formats"_s,
+                              QJsonArray {f("315", 2160, "vp9", "SDR"), f("337", 2160, "vp9.2", "HDR10"), f("701", 2160, "av01.0.13M.10", "HDR10"),
+                                          f("303", 1080, "vp9", "SDR"), f("335", 1080, "vp9.2", "HDR10"), f("299", 1080, "avc1", "SDR"), audio}}};
+        // as before: SDR, and not marked
+        auto s = StreamResolver::streams(o, 0);
+        QVERIFY2(s.video.endsWith(u"315"_s), qPrintable(s.video));
+        QVERIFY(!s.hdr && s.transfer.isEmpty());
+        QCOMPARE(s.size, 2160);
+        // shown as HDR: the HDR format of that size, the newer codec first
+        s = StreamResolver::streams(o, 0, true);
+        QVERIFY2(s.video.endsWith(u"701"_s), qPrintable(s.video));
+        QVERIFY(s.hdr);
+        QCOMPARE(s.transfer, u"pq"_s);
+        QCOMPARE(s.size, 2160);
+        // the quality chosen still limits it
+        s = StreamResolver::streams(o, 1080, true);
+        QVERIFY2(s.video.endsWith(u"335"_s), qPrintable(s.video));
+        QVERIFY(s.hdr);
+        QCOMPARE(s.size, 1080);
+        // a larger SDR picture is not given up for a smaller HDR one
+        const QJsonObject mixed {{u"id"_s, u"hdrhdrhdrh2"_s},
+                                 {u"formats"_s, QJsonArray {f("315", 2160, "vp9", "SDR"), f("335", 1080, "vp9.2", "HDR10"), audio}}};
+        s = StreamResolver::streams(mixed, 0, true);
+        QVERIFY2(s.video.endsWith(u"315"_s), qPrintable(s.video));
+        QVERIFY(!s.hdr);
+        // HLG is told apart
+        const QJsonObject hlg {{u"id"_s, u"hdrhdrhdrh3"_s}, {u"formats"_s, QJsonArray {f("400", 1080, "vp9.2", "HLG"), audio}}};
+        s = StreamResolver::streams(hlg, 0, true);
+        QVERIFY(s.hdr);
+        QCOMPARE(s.transfer, u"hlg"_s);
+        // without an SDR one of that size, HDR was and is what plays; it is marked so that it can be shown rightly
+        s = StreamResolver::streams(hlg, 0);
+        QVERIFY(s.hdr);
+        // a Short asks by width and stays SDR
+        s = StreamResolver::streams(o, -1080);
+        QVERIFY(!s.hdr);
+    }
+
     void shortsSources()
     {
         const auto list = ShortsPool::parseFeed(QByteArray(
