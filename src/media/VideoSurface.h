@@ -14,7 +14,7 @@ class QOpenGLShaderProgram;
 class QOpenGLVertexArrayObject;
 struct mpv_handle;
 struct mpv_render_context;
-class HdrVideoWindow;
+class HdrTarget;
 
 /// libmpv drawn into a QOpenGLWidget. Always opaque, even in a translucent window.
 /// mpv itself starts on first show, so background tabs cost nothing until visited.
@@ -149,7 +149,7 @@ private:
     bool m_hdrOut = false; // the picture is drawn by m_hdrWin, as HDR
     bool m_hdrWish = false; // setHdrOutput(true) came before mpv was started; initializeGL() acts on it
     bool m_revive = false; // the renderer was swapped in the middle of a file: mpv has to take up the picture again
-    HdrVideoWindow *m_hdrWin = nullptr; // both are made on first use and only hidden afterwards
+    HdrTarget *m_hdrWin = nullptr; // both are made on first use and only hidden afterwards
     QWidget *m_overHost = nullptr;
     void enterHdr();
     void leaveHdr();
@@ -176,6 +176,7 @@ private:
     void applyLook();
     Look m_look;
     QImage renderOnce(const QSize &size);
+    QImage renderOncePlain(const QSize &size);
     bool m_shooting = false;
     void command(std::initializer_list<QByteArray> args);
 

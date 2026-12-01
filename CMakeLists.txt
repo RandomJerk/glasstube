@@ -54,6 +54,15 @@ if(WAYLAND_CLIENT_FOUND AND WAYLAND_SCANNER AND EXISTS ${GLASSTUBE_CM_XML})
   target_link_libraries(glasstube_core PUBLIC PkgConfig::WAYLAND_CLIENT)
 endif()
 
+# HDR on drivers where Qt cannot get a deep surface (NVIDIA): the HDR window makes its own EGL surface. Needs the
+# wl_surface of a Qt window, which only Qt's platform headers give. Optional; without it such drivers play SDR.
+pkg_check_modules(WAYLAND_EGL IMPORTED_TARGET wayland-egl egl)
+find_package(Qt6 QUIET COMPONENTS GuiPrivate)
+if(WAYLAND_CLIENT_FOUND AND WAYLAND_EGL_FOUND AND TARGET Qt6::GuiPrivate)
+  target_compile_definitions(glasstube_core PRIVATE GLASSTUBE_OWN_EGL)
+  target_link_libraries(glasstube_core PUBLIC PkgConfig::WAYLAND_CLIENT PkgConfig::WAYLAND_EGL Qt6::GuiPrivate)
+endif()
+
 add_executable(glasstube src/app/main.cpp)
 target_link_libraries(glasstube PRIVATE glasstube_core)
 

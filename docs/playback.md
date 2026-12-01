@@ -171,7 +171,14 @@ Three things that were learned the hard way:
 - Not every graphics driver has a surface with 10 or more bits a channel. NVIDIA's has none for a Wayland
   window: Qt finds no EGL config, the window gets no OpenGL context, and the picture would wait forever. So
   `HdrVideoWindow::deepFormat()` tries first (10 bits, then 16) with a context of its own, and without such a format
-  HDR is not offered at all: `hdrPossible()` says no and the SDR version plays as before.
+  Qt's HDR window is not used (see the next point; with neither, `hdrPossible()` says no and SDR plays as before).
+- Where Qt has no deep format, `HdrEglWindow` is the HDR window instead. NVIDIA's EGL has a window config with
+  16-bit floats, but `QSurfaceFormat` cannot ask for floats, so Qt never finds it. `HdrEglWindow` is a plain `QWindow`
+  that Qt still places and tags BT.2020/PQ; on its `wl_surface` it creates its own EGL surface and context with the
+  float config, swaps without waiting and draws the next frame from the surface's frame callback. Qt does not know
+  that context: `PlainGl` looks the few OpenGL calls up by name, and mpv is told `dither-depth=no` (it cannot tell
+  how deep a float surface is and would round to 8 bits). It is optional at build time (needs wayland-egl and Qt's
+  platform headers, `GLASSTUBE_OWN_EGL`); `GLASSTUBE_HDR_EGL=1` picks it on any driver, for trying it out.
 - A 10-bit surface has no alpha channel here (Qt gets `XR30` from EGL whatever is asked for), so the HDR picture has
   square corners.
 
