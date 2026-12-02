@@ -147,6 +147,8 @@ VideoSurface::~VideoSurface()
     Awake::self().set(this, false);
     if (m_mpv)
         mpv_set_wakeup_callback(m_mpv, nullptr, nullptr);
+    if (m_context)
+        disconnect(m_context, &QOpenGLContext::aboutToBeDestroyed, this, &VideoSurface::releaseRenderContext);
     releaseRenderContext();
     if (m_mpv)
         mpv_terminate_destroy(m_mpv);

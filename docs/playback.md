@@ -130,8 +130,8 @@ even when the window around it is translucent glass, so the desktop never shows 
 mpv is only created the first time a surface is shown. A tab opened in the background costs nothing until it is
 visited.
 
-Several videos can play at once: one per tab, a Short, a preview. A hidden one costs little, but beyond four
-playing out of sight, the extra ones stop decoding their picture and keep only their sound
+Several videos can play at once: one per tab, a Short, a preview. A video playing in a hidden tab stops
+decoding its picture and keeps its sound, freeing resources for the visible page
 (`MainWindow::limitDecoding`). The current tab and picture in picture always decode.
 
 A screenshot (`S`) saves the decoded picture without anything drawn over it. With **best quality** on (the
