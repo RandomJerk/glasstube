@@ -756,7 +756,26 @@ private Q_SLOTS:
         QTRY_VERIFY(w->watch()->pipWindow()->isVisible());
         w->watch()->pipWindow()->close();
         QTRY_VERIFY(!w->watch()->pip());
-        QVERIFY(v()->paused());
+        QVERIFY(v()->paused());    }
+    void pipFromFullScreen() // #10
+    {
+        WatchPage *wp = w->watch();
+        QVERIFY(wp);
+        auto *s = wp->surface();
+        s->setPaused(false);
+        key(Qt::Key_F);
+        QTRY_VERIFY(w->isFullScreen());
+        QTest::qWait(900); // KWin has it full screen, as in fullscreenComesBack
+        Q_EMIT wp->overlay()->pipRequested(); // the button and the menu entry, as the P key does
+        QTRY_VERIFY(wp->pip() && wp->pipWindow()->isVisible());
+        QTRY_VERIFY(!w->isFullScreen());
+        auto *fw = wp->pipWindow();
+        QTest::keyClick(fw, Qt::Key_End);
+        QTRY_VERIFY(s->position() > s->duration() - 3);
+        QTest::keyClick(fw, Qt::Key_Home);
+        QTRY_VERIFY(s->position() < 3);
+        fw->close();
+        QTRY_VERIFY(!wp->pip());
     }
     void transcript()
     {

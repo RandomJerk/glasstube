@@ -157,6 +157,8 @@ void WatchPage::connectWindowModes()
         m_overlay, &PlayerOverlay::pipRequested, this,
         [this] {
             const bool back = pip();
+            if (!back && m_full) // as the P key does
+                Q_EMIT fullscreenRequested();
             setPip(!back);
             if (back)
                 Q_EMIT pipReturned();

@@ -138,6 +138,12 @@ void PipWindow::keyPressEvent(QKeyEvent *e)
     case Qt::Key_M:
         m_overlay->toggleMute();
         break;
+    case Qt::Key_Home: // as in the main window
+        m_overlay->seekFraction(0);
+        break;
+    case Qt::Key_End:
+        m_overlay->seekFraction(1);
+        break;
     case Qt::Key_P:
         Q_EMIT m_overlay->pipRequested();
         break;
