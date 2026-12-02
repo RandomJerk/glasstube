@@ -40,6 +40,14 @@
     <control>keyboard</control>
   </supports>
   <releases>
+    <release version="0.2.5" date="2026-12-02">
+      <description>
+        <p>The glass works on Plasma 6.8. The window used to stay solid there, because KWin reports that it can blur a moment after GlassTube starts.</p>
+        <p>A video playing in a hidden tab keeps its sound but stops decoding its picture.</p>
+        <p>The divider in theater mode keeps working while it is dragged, and a crash when resizing the video there is fixed.</p>
+        <p>Building the engine picks a JDK from 17 to 21 by itself, and running it unbuilt explains what is missing.</p>
+      </description>
+    </release>
     <release version="0.2.4" date="2026-12-01">
       <description>
         <p>4K and 60 fps videos no longer freeze while the sound goes on: GlassTube paces its requests and waits out YouTube's short refusals, and a full cache keeps what is being watched.</p>
