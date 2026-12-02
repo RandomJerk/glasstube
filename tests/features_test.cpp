@@ -2026,7 +2026,7 @@ private Q_SLOTS:
         // The rule for a screen: HDR mode means it goes well above its own white.
         QVERIFY(!HdrScreen::Info {}.hdr()); // the compositor said nothing (no color management, X11)
         QVERIFY(!(HdrScreen::Info {true, 200, 200}.hdr())); // KWin, a screen in SDR mode
-        QVERIFY(!(HdrScreen::Info {true, 220, 200}.hdr()));
+        QVERIFY((HdrScreen::Info {true, 409, 348}.hdr())); // an HDR400 panel in HDR mode, SDR brightness set high
         QVERIFY((HdrScreen::Info {true, 980, 191}.hdr())); // KWin, the same screen in HDR mode
         QVERIFY(!(HdrScreen::Info {true, 980, 0}.hdr()));
 
