@@ -18,7 +18,7 @@ elif command -v podman >/dev/null; then run=podman user=(--userns=keep-id)
 else echo "Docker or Podman is needed." >&2; exit 1; fi
 
 tag=glasstube-appimage-jammy:$arch-$(sha256sum "$here/Dockerfile" | cut -c1-12)
-"$run" image inspect "$tag" >/dev/null 2>&1 || "$run" build --build-arg PYTHON_URL="$python_url" -t "$tag" "$here"
+"$run" image inspect "$tag" >/dev/null 2>&1 || "$run" build --build-arg BASE="$base_image" --build-arg PYTHON_URL="$python_url" -t "$tag" "$here"
 work=$root/build-pkg/appimage-jammy
 mkdir -p "$work/deps" "$work/qt" "$root/packaging/cache/jammy" "$root/packaging/out"
 "$run" run --rm "${user[@]}" -e HOME=/tmp -e JOBS="${JOBS:-6}" \

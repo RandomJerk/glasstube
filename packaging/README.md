@@ -9,7 +9,8 @@ machine it runs on, never emulated: run it on an ARM machine (or GitHub's arm ru
 URLs and checksums, Qt build, library folder); the engine takes the matching Javet native library by itself
 (`engine/shim/build.gradle`). Files are named `GlassTube-<version>-<arch>.AppImage` / `.flatpak` and
 `glasstube_<version>_<amd64|arm64>.deb`. Qt's own arm64 binaries stop at 6.9.3, so the aarch64 AppImage is built
-with that (GlassTube needs 6.8).
+with that (GlassTube needs 6.8). Those binaries need glibc 2.38, so the aarch64 AppImage is built on Ubuntu 24.04
+and runs on glibc 2.39 or newer (Fedora Asahi, Debian 13, Ubuntu 24.04), not on older systems.
 
 | Package | Script | Built on | Runs on |
 |---|---|---|---|

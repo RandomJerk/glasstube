@@ -15,7 +15,9 @@ out=$root/build-pkg/appimage-jammy/test
 mkdir -p "$out"
 run=docker; command -v docker >/dev/null || run=podman
 status=0
-for base in ubuntu:22.04 ubuntu:24.04; do
+bases='ubuntu:22.04 ubuntu:24.04'
+[ "$arch" = x86_64 ] || bases=ubuntu:24.04 # the aarch64 AppImage needs glibc 2.39
+for base in $bases; do
     tag=glasstube-appimage-test:${base#ubuntu:}
     t64=; [ "$base" = ubuntu:22.04 ] || t64=t64 # 24.04 renamed a few libraries
     # what a desktop has: the AppImage expects the libraries on AppImage's excludelist from the system

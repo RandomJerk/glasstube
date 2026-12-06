@@ -90,6 +90,8 @@ modules:
 
   - name: libmpv
     buildsystem: meson
+    build-options:
+      cflags: -I/app/include/uchardet # on aarch64 its pkg-config file gives mpv no include path
     config-opts:
       - -Dlibmpv=true
       - -Dcplayer=false

@@ -114,7 +114,7 @@ install -Dm644 "$root/packaging/glasstube-256.png" "$png"
 ln -sf "usr/share/icons/hicolor/256x256/apps/$id.png" "$app/$id.png"
 cp "$png" "$app/.DirIcon"
 
-"$root/packaging/appimage/audit.sh" "$app"
+GLIBC_MAX=$glibc_max "$root/packaging/appimage/audit.sh" "$app"
 out=$root/packaging/out/GlassTube-$version-$arch.AppImage
 # Update information: AppImageUpdate (and tools like it) look for the newest GitHub release's .zsync file, which
 # appimagetool writes beside the AppImage; publish both. Override with GLASSTUBE_UPDATE_INFO, or set it empty for none.

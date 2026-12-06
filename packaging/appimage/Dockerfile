@@ -1,11 +1,12 @@
 # SPDX-FileCopyrightText: 2026 Musab and the GlassTube contributors
 # SPDX-License-Identifier: MIT
 #
-# The workshop the AppImage is built in: Ubuntu 22.04 (glibc 2.35), so the AppImage runs there and on anything
-# newer. Only the toolchain and Ubuntu's own development files live in this image; Qt, KDE Frameworks, the styles
+# The workshop the AppImage is built in: Ubuntu 22.04 (glibc 2.35) for x86_64, 24.04 (glibc 2.39) for aarch64
+# (packaging/arch.sh), so the AppImage runs there and on anything newer. Only the toolchain and Ubuntu's own development files live in this image; Qt, KDE Frameworks, the styles
 # and the mpv stack are built by deps.sh into build-pkg/appimage-jammy/ on the host, so a failed step can be
 # resumed without rebuilding everything.
-FROM ubuntu:22.04
+ARG BASE=ubuntu:22.04
+FROM ${BASE}
 ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
 RUN apt-get update && apt-get install -y --no-install-recommends software-properties-common gpg-agent ca-certificates \
  && add-apt-repository -y ppa:ubuntu-toolchain-r/test \
