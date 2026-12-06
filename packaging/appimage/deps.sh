@@ -164,7 +164,9 @@ kf kconfigwidgets
 kf kiconthemes -DKICONTHEMES_USE_QTQUICK=OFF -DUSE_BreezeIcons=OFF
 kf knotifications -DUSE_DBUS=ON -DBUILD_WITH_QML=OFF
 kf frameworkintegration -DBUILD_KPACKAGE_INSTALL_HANDLERS=OFF
-kf breeze -DBUILD_QT5=OFF -DBUILD_QT6=ON -DWITH_DECORATIONS=OFF -DWITH_WALLPAPERS=OFF -DCMAKE_DISABLE_FIND_PACKAGE_Qt6Quick=ON -DCMAKE_DISABLE_FIND_PACKAGE_KF6KCMUtils=ON # GlassTube is Qt Widgets only: no Kirigami, no settings module
+# Breeze 6.5 aliases Qt::OpenGL and Qt::Network without asking for them; with Quick off nothing else loads them
+printf 'find_package(Qt6 CONFIG REQUIRED COMPONENTS OpenGL Network)\n' >/tmp/breeze-qt.cmake
+kf breeze -DCMAKE_PROJECT_INCLUDE=/tmp/breeze-qt.cmake -DBUILD_QT5=OFF -DBUILD_QT6=ON -DWITH_DECORATIONS=OFF -DWITH_WALLPAPERS=OFF -DCMAKE_DISABLE_FIND_PACKAGE_Qt6Quick=ON -DCMAKE_DISABLE_FIND_PACKAGE_KF6KCMUtils=ON # GlassTube is Qt Widgets only: no Kirigami, no settings module
 kvantum_build() {
     local d; d=$(fetch kvantum)
     cmake -S "$d/Kvantum" -B "$d/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$prefix" \
