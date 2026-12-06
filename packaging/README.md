@@ -3,6 +3,14 @@
 Three packages, each built by one script from a checkout with the engine already built (`engine/build.sh`).
 They all go to `packaging/out/`.
 
+**Architectures.** x86_64 and aarch64 (Asahi Linux, Raspberry Pi OS, ARM servers). Every script builds for the
+machine it runs on, never emulated: run it on an ARM machine (or GitHub's arm runner, see
+`.github/workflows/packages.yml`) for the aarch64 package. What differs is in `packaging/arch.sh` (download
+URLs and checksums, Qt build, library folder); the engine takes the matching Javet native library by itself
+(`engine/shim/build.gradle`). Files are named `GlassTube-<version>-<arch>.AppImage` / `.flatpak` and
+`glasstube_<version>_<amd64|arm64>.deb`. Qt's own arm64 binaries stop at 6.9.3, so the aarch64 AppImage is built
+with that (GlassTube needs 6.8).
+
 | Package | Script | Built on | Runs on |
 |---|---|---|---|
 | Flatpak bundle | `packaging/flatpak/build.sh` | KDE runtime 6.10 | any distribution with Flatpak |
@@ -29,7 +37,7 @@ The app ID is `io.github.musabalbahry.GlassTube` (`-DGLASSTUBE_APP_ID`); a devel
 ## The AppImage's workshop
 
 `packaging/appimage/build.sh` needs Docker or Podman. It builds a small Ubuntu 22.04 image with the compilers
-(`Dockerfile`), then `deps.sh` inside it builds Qt (official binaries), the KDE Frameworks GlassTube and Breeze
+(`Dockerfile`), then `deps.sh` inside it builds Qt (official binaries, 6.10.2 on x86_64, 6.9.3 on aarch64), the KDE Frameworks GlassTube and Breeze
 need, Kvantum, Breeze, and the mpv stack into `build-pkg/appimage-jammy/`, one part at a time; a part that is
 done is not built again. Sources are checked against `sources.sha256`. `inside.sh` then builds GlassTube and
 packs the AppImage, and `audit.sh` refuses it when anything inside needs a glibc newer than 2.35 or a library
@@ -38,7 +46,7 @@ that is neither inside nor on every system.
 - First run: about an hour of compiling and 2 GB of downloads; about 8 GB on disk. `clean.sh` removes it all.
 - `test-old.sh` starts the result offline in plain Ubuntu 22.04 and 24.04 containers, as AppImageHub tests it.
 - KDE's platform theme plugin is not inside: Qt's own KDE support reads the colours, fonts and icon theme.
-- The AppImage carries update information (`gh-releases-zsync|musabalbahry|glasstube|latest|GlassTube-*-x86_64.AppImage.zsync`),
+- The AppImage carries update information (`gh-releases-zsync|musabalbahry|glasstube|latest|GlassTube-*-<arch>.AppImage.zsync`, per architecture),
   so AppImageUpdate and similar tools can update it. `inside.sh` writes the `.zsync` beside the AppImage: upload
   it to the release with the AppImage. `GLASSTUBE_UPDATE_INFO` overrides it (empty: none), for example in forks.
 - `icon.sh` renders `packaging/glasstube-256.png` (the AppImage's `.DirIcon`) from `glasstube.svg`.

@@ -8,13 +8,13 @@
 # Sources are kept in /src (packaging/cache/jammy on the host) and checked against the sums below.
 set -euo pipefail
 jobs=${JOBS:-6}
+. /glasstube/packaging/arch.sh # qtver, multiarch, nvidia ... of the machine this runs on
 prefix=/opt/deps
-qtver=6.10.2
-qt=/opt/qt/$qtver/gcc_64
+qt=/opt/qt/$qtver/$qt_dir
 mkdir -p "$prefix/.done" /src /tmp/b
 export PATH=$prefix/bin:$qt/bin:$PATH
-export PKG_CONFIG_PATH=$prefix/lib/pkgconfig:$prefix/lib/x86_64-linux-gnu/pkgconfig:$prefix/share/pkgconfig
-export LD_LIBRARY_PATH=$prefix/lib:$prefix/lib/x86_64-linux-gnu:$qt/lib
+export PKG_CONFIG_PATH=$prefix/lib/pkgconfig:$prefix/lib/$multiarch/pkgconfig:$prefix/share/pkgconfig
+export LD_LIBRARY_PATH=$prefix/lib:$prefix/lib/$multiarch:$qt/lib
 export CMAKE_PREFIX_PATH="$qt;$prefix"
 export CFLAGS="-O2 -fPIC" CXXFLAGS="-O2 -fPIC"
 
@@ -109,7 +109,7 @@ cmake_build() { # name [cmake options]
 kf() { step "$1" cmake_build "$@"; }
 
 qt_install() {
-    cd /tmp && python3 -m aqt install-qt -O /opt/qt linux desktop "$qtver" linux_gcc_64 -m qtimageformats
+    cd /tmp && python3 -m aqt install-qt -O /opt/qt "$qt_host" desktop "$qtver" "$qt_aqt_arch" -m qtimageformats
 }
 step qt qt_install
 
@@ -124,14 +124,15 @@ step xcb-util-cursor xcbcursor
 # ---- mpv and what it plays with (versions follow packaging/flatpak's manifest)
 step libva meson_build libva -Dwith_x11=yes -Dwith_wayland=yes -Dwith_glx=no
 nvheaders() { local d; d=$(fetch nv-codec-headers); make -C "$d" PREFIX="$prefix" install; }
-step nv-codec-headers nvheaders
+if [ "$nvidia" = yes ]; then step nv-codec-headers nvheaders; fi # NVDEC is NVIDIA-on-x86 only
 step dav1d meson_build dav1d -Denable_tools=false -Denable_tests=false
 ffmpeg_build() {
-    local d; d=$(fetch ffmpeg)
+    local d nv=; d=$(fetch ffmpeg)
+    [ "$nvidia" = yes ] && nv="--enable-nvdec --enable-ffnvcodec"
     (cd "$d" && ./configure --prefix="$prefix" --cc="$CC" --cxx="$CXX" --enable-shared --disable-static \
         --disable-programs --disable-doc --disable-debug --disable-avdevice --disable-encoders \
-        --enable-encoder=png,mjpeg --enable-gnutls --enable-libdav1d --enable-vaapi --enable-nvdec \
-        --enable-ffnvcodec --disable-vulkan --disable-libxcb --disable-sdl2 --disable-xlib \
+        --enable-encoder=png,mjpeg --enable-gnutls --enable-libdav1d --enable-vaapi $nv \
+        --disable-vulkan --disable-libxcb --disable-sdl2 --disable-xlib \
      && make -j"$jobs" && make install)
 }
 step ffmpeg ffmpeg_build
@@ -140,11 +141,13 @@ step luajit luajit_build
 step libplacebo meson_build libplacebo -Ddemos=false -Dvulkan=disabled -Dtests=false -Dshaderc=disabled -Dglslang=disabled
 step libass meson_build libass -Dfontconfig=enabled -Dlibunibreak=disabled
 step uchardet cmake_build uchardet -DBUILD_STATIC=OFF -DBUILD_BINARY=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+mpv_nvidia=-Dcuda-hwaccel=disabled mpv_interop=-Dcuda-interop=disabled
+if [ "$nvidia" = yes ]; then mpv_nvidia=-Dcuda-hwaccel=enabled mpv_interop=-Dcuda-interop=enabled; fi
 step mpv meson_build mpv -Dlibmpv=true -Dcplayer=false -Dlua=luajit -Ddebug=false -Dbuild-date=false \
     -Dpipewire=disabled -Djack=disabled -Dsndio=disabled -Dpulse=enabled -Dalsa=enabled -Dmanpage-build=disabled \
     -Dvulkan=disabled -Ddrm=disabled -Dcdda=disabled -Ddvdnav=disabled -Dlibbluray=disabled -Dlibarchive=disabled \
     -Drubberband=disabled -Dzimg=disabled -Dlcms2=disabled -Djavascript=disabled -Dsdl2-audio=disabled \
-    -Dvaapi=enabled -Dcuda-hwaccel=enabled -Dcuda-interop=enabled
+    -Dvaapi=enabled "$mpv_nvidia" "$mpv_interop"
 
 # ---- KDE Frameworks GlassTube uses, and what the Breeze style needs
 kf kcoreaddons -DKCOREADDONS_USE_QML=OFF -DENABLE_PROCSTAT=OFF -DUSE_DBUS=ON

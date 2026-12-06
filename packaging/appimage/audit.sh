@@ -13,7 +13,7 @@ list=$here/../cache/excludelist
 [ -s "$list" ] || curl -fsSL -o "$list" https://raw.githubusercontent.com/AppImageCommunity/pkg2appimage/master/excludelist
 allowed=$(sed 's/#.*//; s/[[:space:]]//g; /^$/d' "$list")
 # also expected from the system: the C runtime's own parts and what AppRun chooses between
-allowed+=$'\n'"libc.so.6"$'\n'"libm.so.6"$'\n'"libpthread.so.0"$'\n'"libdl.so.2"$'\n'"librt.so.1"$'\n'"ld-linux-x86-64.so.2"
+allowed+=$'\n'"libc.so.6"$'\n'"libm.so.6"$'\n'"libpthread.so.0"$'\n'"libdl.so.2"$'\n'"librt.so.1"$'\n'"ld-linux-x86-64.so.2"$'\n'"ld-linux-aarch64.so.1"
 allowed+=$'\n'"libstdc++.so.6"$'\n'"libgcc_s.so.1"$'\n'"libmvec.so.1"$'\n'"libutil.so.1"$'\n'"libresolv.so.2"
 
 inside=$(find "$app" \( -type f -o -type l \) -name '*.so*' -printf '%f\n' | sort -u)

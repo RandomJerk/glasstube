@@ -27,7 +27,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends software-proper
  && rm -rf /var/lib/apt/lists/*
 ENV CC=gcc-13 CXX=g++-13
 # A current Python for the build tools (Meson, CMake, aqtinstall); the same build goes into the AppImage
-ARG PYTHON_URL=https://github.com/astral-sh/python-build-standalone/releases/download/20261124/cpython-3.12.16+20261124-x86_64-unknown-linux-gnu-install_only.tar.gz
-RUN curl -fsSL "$PYTHON_URL" | tar -xz -C /opt && /opt/python/bin/python3 -m pip install --no-cache-dir \
+ARG PYTHON_URL
+RUN test -n "$PYTHON_URL" && curl -fsSL "$PYTHON_URL" | tar -xz -C /opt && /opt/python/bin/python3 -m pip install --no-cache-dir \
     cmake==3.31.6 meson==1.9.1 ninja==1.13.0 aqtinstall==3.3.0 jinja2 glad2
 ENV PATH=/opt/python/bin:$PATH

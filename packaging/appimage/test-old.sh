@@ -8,8 +8,9 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
+. "$root/packaging/arch.sh"
 version=$(sed -n 's/^project(glasstube VERSION \([0-9.]*\).*/\1/p' "$root/CMakeLists.txt")
-image=$(readlink -f "${1:-$root/packaging/out/GlassTube-$version-x86_64.AppImage}")
+image=$(readlink -f "${1:-$root/packaging/out/GlassTube-$version-$arch.AppImage}")
 out=$root/build-pkg/appimage-jammy/test
 mkdir -p "$out"
 run=docker; command -v docker >/dev/null || run=podman
