@@ -22,7 +22,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends software-proper
     libxcb-xfixes0-dev libxcb-randr0-dev libxcb-shm0-dev libxcb-xkb-dev libxcb-icccm4-dev libxcb-keysyms1-dev \
     libxcb-res0-dev libxcb-shape0-dev libxcb-ewmh-dev libxcb-composite0-dev libxcb-damage0-dev libxshmfence-dev \
     libsm-dev libice-dev libudev-dev libcanberra-dev \
-    libfontconfig1-dev libfreetype6-dev libharfbuzz-dev libfribidi-dev libpng-dev libjpeg-dev \
+    libfontconfig1-dev libfreetype6-dev libharfbuzz-dev libfribidi-dev libpng-dev libjpeg-dev libwebp-dev \
     libdbus-1-dev libglib2.0-dev libasound2-dev libpulse-dev libgnutls28-dev zlib1g-dev libbz2-dev liblzma-dev \
     libzstd-dev libxml2-dev libexpat1-dev libffi-dev libssl-dev libcap-dev iso-codes \
  && rm -rf /var/lib/apt/lists/*
