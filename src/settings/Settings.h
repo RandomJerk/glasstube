@@ -66,6 +66,10 @@ inline const Setting<int> volume {"player/volume", 100}; // loudness, in percent
 // the picture size a video starts in, as a short side (2160, 1440, 1080 ...); 0: the best there is. Choosing a
 // quality in the player's menu sets it.
 inline const Setting<int> quality {"player/quality", 1080};
+// The video codec to pick when several are offered at the same size: "auto", "h264", "vp9" or "av1". Auto takes the
+// newest (AV1) on x86 and the cheapest to decode (H.264) on ARM, which mostly has no hardware decoder under Linux.
+// A larger picture always wins over the codec.
+inline const Setting<QString> codec {"player/codec", QStringLiteral("auto")};
 inline const Setting<bool> theater {"player/theater", false}; // the last watch page was in theater mode
 inline const Setting<double> theaterShare {"player/theaterShare", -1.0}; // in theater mode, how much room the panels below got; -1: not chosen
 inline const Setting<int> panelWidth {"player/panel", 400}; // width of the side panel beside the video

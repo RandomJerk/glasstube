@@ -24,6 +24,7 @@ comments. Removing a line from `glasstube.ini` returns that setting to its defau
 A few are worth knowing about:
 
 - `player/leave` (`pip`, `sound` or `pause`): what happens to a playing video when you leave its page.
+- `player/codec` (`auto`, `h264`, `vp9` or `av1`): the video codec to pick when a size is offered in several. A larger picture always wins. `auto` is AV1 on x86 and H.264 on ARM, where the processor decodes.
 - `look/glass`: how much of the desktop shows through, 0 to 100.
 - `sponsorblock/userID`: the private id your SponsorBlock parts and votes are sent with. Keep it to
   yourself; paste the browser extension's here to go on as the same person.

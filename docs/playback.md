@@ -73,6 +73,11 @@ headers it must be fetched with.
   there is no separate pair. With neither (a live stream, or something only yt-dlp knows how to play), mpv is
   given the watch address and plays it with its own yt-dlp hook.
 
+When several codecs are offered at the same size, `player/codec` (Settings → Player, `auto`, `h264`, `vp9` or
+`av1`) picks one. A larger picture always wins over the codec, and a better frame rate too. `auto` takes the
+newest, AV1, on x86 and the cheapest to decode, H.264, on ARM (`Q_PROCESSOR_ARM`), where the processor does the
+decoding: dav1d and FFmpeg use NEON, which handles 1080p, but H.264 leaves the most processor for the rest.
+
 The size asked for is 1080 unless you pick another quality in the player. A Short asks for the smallest picture
 that is still sharp at the width it is shown, so it starts several times sooner. A card preview asks for 480.
 
@@ -106,7 +111,7 @@ The network side runs on a thread of its own, so a busy window never slows a dow
 | Option | Value | Why |
 |---|---|---|
 | `vo` | `libmpv` | GlassTube draws the frames itself (below) |
-| `hwdec` | `nvdec,vaapi,nvdec-copy,vaapi-copy` | Decode on the graphics card where it can, NVIDIA first, then VA-API; the processor otherwise |
+| `hwdec` | `nvdec,vaapi,nvdec-copy,vaapi-copy` (on ARM: `vaapi,vaapi-copy,v4l2m2m-copy`) | Decode on the graphics card where it can, NVIDIA first, then VA-API; the processor otherwise. ARM machines have no NVIDIA, and Apple Silicon under Asahi Linux has no decoder mpv can use, so there the processor decodes |
 | `hwdec-codecs` | `all` | Including AV1 and VP9 |
 | `keep-open` | `yes` | The last frame stays at the end, under the end screen |
 | `cache`, `demuxer-max-bytes`, `demuxer-max-back-bytes`, `cache-secs` | `yes`, `150MiB`, `50MiB`, `90` | Read up to 90 seconds ahead, keep some behind for seeking back |

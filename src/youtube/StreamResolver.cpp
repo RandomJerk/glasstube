@@ -5,6 +5,7 @@
 #include "desktop/Files.h"
 
 #include "media/MediaCache.h"
+#include "settings/Settings.h"
 #include "youtube/YouTube.h"
 
 #include <QCoreApplication>
@@ -223,13 +224,45 @@ int shortSide(const QJsonObject &f)
     return w > 0 && h > 0 ? qMin(w, h) : h;
 }
 
-/// Larger first, then smoother, then the newer codec; HDR last, since it shows washed out without an HDR screen.
-double videoScore(const QJsonObject &f)
+enum class Codec { Auto, H264, Vp9, Av1 };
+
+Codec codecOf(const QString &name)
+{
+    if (name == "h264"_L1)
+        return Codec::H264;
+    if (name == "vp9"_L1)
+        return Codec::Vp9;
+    if (name == "av1"_L1)
+        return Codec::Av1;
+    return Codec::Auto;
+}
+
+Codec codecOfFormat(const QString &vcodec)
+{
+    return vcodec.startsWith("av01"_L1) ? Codec::Av1 : vcodec.startsWith("vp"_L1) ? Codec::Vp9 : Codec::H264;
+}
+
+/// The codec chosen in the settings; "auto" is the cheapest to decode where there is usually no hardware decoder (ARM).
+Codec preferredCodec()
+{
+    const Codec c = codecOf(Settings::Player::codec.get());
+#if defined(Q_PROCESSOR_ARM)
+    return c == Codec::Auto ? Codec::H264 : c;
+#else
+    return c;
+#endif
+}
+
+/// Larger first, then smoother, then the preferred codec (else the newer one); HDR last, since it shows washed out
+/// without an HDR screen.
+double videoScore(const QJsonObject &f, Codec preferred)
 {
     const QString vc = f["vcodec"_L1].toString();
     const bool hdr = f["dynamic_range"_L1].toString() != "SDR"_L1 && f.contains("dynamic_range"_L1);
-    const double codec = vc.startsWith("av01"_L1) ? 3 : vc.startsWith("vp"_L1) ? 2 : 1;
-    return shortSide(f) * 1e4 + f["fps"_L1].toDouble() * 10 + codec - (hdr ? 5e3 : 0) + f["tbr"_L1].toDouble() * 1e-6;
+    const Codec of = codecOfFormat(vc);
+    const double codec = of == Codec::Av1 ? 3 : of == Codec::Vp9 ? 2 : 1;
+    const double wanted = preferred != Codec::Auto && of == preferred ? 4 : 0; // beats the rank, not a better frame rate
+    return shortSide(f) * 1e4 + f["fps"_L1].toDouble() * 10 + codec + wanted - (hdr ? 5e3 : 0) + f["tbr"_L1].toDouble() * 1e-6;
 }
 
 /// The video's own language first; dynamic range compression ("DRC") last, since it flattens the sound.
@@ -239,7 +272,7 @@ double audioScore(const QJsonObject &f)
     return f["language_preference"_L1].toDouble() * 1e6 + (drc ? -1e5 : 0) + f["abr"_L1].toDouble(f["tbr"_L1].toDouble());
 }
 
-Chosen chooseFrom(const QJsonArray &formats, int maxHeight, const QSet<QString> &skip)
+Chosen chooseFrom(const QJsonArray &formats, int maxHeight, const QSet<QString> &skip, Codec preferred)
 {
     Chosen c;
     for (const auto &fv : formats) {
@@ -253,7 +286,7 @@ Chosen chooseFrom(const QJsonArray &formats, int maxHeight, const QSet<QString> 
         if (hasV && maxHeight > 0 && shortSide(f) > maxHeight)
             continue;
         if (hasV) {
-            const double score = videoScore(f);
+            const double score = videoScore(f, preferred);
             if (score > (hasA ? c.bestBoth : c.bestVideo)) {
                 (hasA ? c.bestBoth : c.bestVideo) = score;
                 (hasA ? c.both : c.video) = f;
@@ -276,10 +309,11 @@ Chosen choose(const QJsonArray &formats, int maxHeight, const QString &id)
     for (const auto &fv : formats)
         if (const QString fid = fv.toObject()["format_id"_L1].toString(); MediaCache::self().refused(id + '/'_L1 + fid))
             refused.insert(fid);
-    Chosen c = chooseFrom(formats, maxHeight, refused);
+    const Codec preferred = preferredCodec();
+    Chosen c = chooseFrom(formats, maxHeight, refused, preferred);
     if (refused.isEmpty())
         return c;
-    const Chosen any = chooseFrom(formats, maxHeight, {});
+    const Chosen any = chooseFrom(formats, maxHeight, {}, preferred);
     if (c.video.isEmpty() && c.both.isEmpty()) {
         c.video = any.video, c.bestVideo = any.bestVideo;
         c.both = any.both, c.bestBoth = any.bestBoth;

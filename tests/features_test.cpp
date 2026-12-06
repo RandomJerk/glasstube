@@ -2050,6 +2050,22 @@ private Q_SLOTS:
         QVERIFY(StreamResolver::streams(o, -480).video.endsWith(u"788"_s));
         QVERIFY(StreamResolver::streams(o, -700).video.endsWith(u"398"_s));
         QVERIFY(StreamResolver::streams(o, -1080).video.endsWith(u"399"_s));
+        // the same size in several codecs: the codec setting decides, never over a larger picture
+        o[u"formats"_s] = QJsonArray {f("137", 1080, 1920, "avc1", "none", 4000), f("248", 1080, 1920, "vp9", "none", 2600),
+                                      f("399", 1080, 1920, "av01", "none", 2500), f("160", 144, 256, "avc1", "none", 100),
+                                      f("140", 0, 0, "none", "mp4a", 128)};
+        Settings::Player::codec.set(u"h264"_s);
+        QVERIFY(StreamResolver::streams(o, 1080).video.endsWith(u"137"_s));
+        Settings::Player::codec.set(u"vp9"_s);
+        QVERIFY(StreamResolver::streams(o, 1080).video.endsWith(u"248"_s));
+        Settings::Player::codec.set(u"av1"_s);
+        QVERIFY(StreamResolver::streams(o, 1080).video.endsWith(u"399"_s));
+        Settings::Player::codec.set(u"h264"_s);
+        QVERIFY(StreamResolver::streams(o, 144).video.endsWith(u"160"_s)); // only one codec at that size
+        o[u"formats"_s] = QJsonArray {f("137", 1080, 1920, "avc1", "none", 4000), f("400", 1440, 2560, "av01", "none", 6000),
+                                      f("140", 0, 0, "none", "mp4a", 128)};
+        QVERIFY(StreamResolver::streams(o, 0).video.endsWith(u"400"_s)); // a larger picture wins over the preferred codec
+        Settings::Player::codec.reset();
         // one without any sound plays too
         o[u"formats"_s] = QJsonArray {f("399", 1080, 1080, "av01", "none", 700)};
         const auto s = StreamResolver::streams(o, -480);

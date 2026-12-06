@@ -35,6 +35,21 @@
 #include <mpv/render_gl.h>
 using namespace Qt::StringLiterals;
 
+namespace
+{
+/// Where the picture may be decoded before the processor does it. NVIDIA's decoder exists only on x86; ARM machines
+/// (Asahi Linux, a Raspberry Pi) have no NVIDIA, and under Linux mostly no decoder mpv can use at all, so the
+/// processor decodes. Failing entries only cost a log line: mpv falls through to the next and then to software.
+const char *hardwareDecoders()
+{
+#if defined(Q_PROCESSOR_ARM)
+    return "vaapi,vaapi-copy,v4l2m2m-copy";
+#else
+    return "nvdec,vaapi,nvdec-copy,vaapi-copy";
+#endif
+}
+}
+
 static void *getProc(void *, const char *name)
 {
     auto *c = QOpenGLContext::currentContext();
@@ -161,7 +176,7 @@ void VideoSurface::start()
         qFatal("mpv_create failed (is LC_NUMERIC set to C?)");
     const std::pair<const char *, const char *> options[] = {
         {"vo", "libmpv"},
-        {"hwdec", "nvdec,vaapi,nvdec-copy,vaapi-copy"},
+        {"hwdec", hardwareDecoders()},
         {"hwdec-codecs", "all"},
         {"keep-open", "yes"},
         {"keep-open-pause", "no"},
