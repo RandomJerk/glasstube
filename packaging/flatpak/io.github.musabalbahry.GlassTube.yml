@@ -81,7 +81,7 @@ modules:
 
   - name: uchardet
     buildsystem: cmake-ninja
-    config-opts: [-DCMAKE_BUILD_TYPE=Release, -DBUILD_STATIC=0, -DCMAKE_POLICY_VERSION_MINIMUM=3.5]
+    config-opts: [-DCMAKE_BUILD_TYPE=Release, -DCMAKE_INSTALL_LIBDIR=lib, -DBUILD_STATIC=0, -DCMAKE_POLICY_VERSION_MINIMUM=3.5]
     cleanup: [/bin]
     sources:
       - type: archive

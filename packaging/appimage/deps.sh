@@ -45,9 +45,10 @@ kconfigwidgets      https://download.kde.org/stable/frameworks/6.24/kconfigwidge
 kiconthemes         https://download.kde.org/stable/frameworks/6.24/kiconthemes-6.24.0.tar.xz
 knotifications      https://download.kde.org/stable/frameworks/6.24/knotifications-6.24.0.tar.xz
 frameworkintegration https://download.kde.org/stable/frameworks/6.24/frameworkintegration-6.24.0.tar.xz
-breeze              https://download.kde.org/stable/plasma/6.6.5/breeze-6.6.5.tar.xz
 kvantum             https://github.com/tsujan/Kvantum/archive/refs/tags/V1.1.6.tar.gz
 '
+sources+="breeze              https://download.kde.org/stable/plasma/$breeze_ver/breeze-$breeze_ver.tar.xz
+" # the version depends on the architecture's Qt (arch.sh)
 # Git sources (they carry submodules): name | url | tag | commit
 gits='
 luajit      https://github.com/openresty/luajit2.git v2.1-20261117 2769af8852a4b32687dfdfc55040c4cb4e6a8417

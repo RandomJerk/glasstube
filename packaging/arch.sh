@@ -16,6 +16,7 @@ x86_64 | amd64)
     python_sha=6774c7f49ee21c1723f7ac91961a5bf9f3ee3ae6e4d82ff58bd358958b546461
     jdk_arch=x64 jdk_sha=bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e
     deno_sha=e890975bc2549807bbcc0b584ffafda72cc7c93349dd99c80483dd784f6c4609
+    breeze_ver=6.6.5
     nvidia=yes
     base_image=ubuntu:22.04 glibc_max=2.35
     ;;
@@ -28,6 +29,7 @@ aarch64 | arm64)
     python_sha=2e6b3576f96d5b8861e4c265ea6db3d19eb24027bbd6c22f044544989444b20b
     jdk_arch=aarch64 jdk_sha=8c72816a6b308842d5ed1f13e5826b69c567da4784f7238d7e800efa71fe54b1
     deno_sha=d49596c20b9788cf8f5d8ddf644103d4bde56ed239753f0bdb92ba9361d51905
+    breeze_ver=6.5.5 # Breeze 6.6 needs Qt 6.10; 6.5 builds with Qt 6.8 and newer
     nvidia=no
     base_image=ubuntu:24.04 glibc_max=2.39
     ;;
