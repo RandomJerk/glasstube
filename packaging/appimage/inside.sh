@@ -86,7 +86,7 @@ chmod +x "$build/AppRun"
 
 cd "$build"
 export QMAKE=$qt/bin/qmake
-export EXTRA_PLATFORM_PLUGINS="libqwayland.so" EXTRA_QT_MODULES="waylandcompositor;svg"
+export EXTRA_PLATFORM_PLUGINS="$wayland_plugins" EXTRA_QT_MODULES="$extra_modules"
 "$cache/linuxdeploy-$arch.AppImage" --appdir "$app" \
     --desktop-file "$app/usr/share/applications/$id.desktop" \
     --icon-file "$app/usr/share/icons/hicolor/scalable/apps/$id.svg" \

@@ -17,6 +17,7 @@ x86_64 | amd64)
     jdk_arch=x64 jdk_sha=bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e
     deno_sha=e890975bc2549807bbcc0b584ffafda72cc7c93349dd99c80483dd784f6c4609
     breeze_ver=6.6.5
+    wayland_plugins=libqwayland.so extra_modules='waylandcompositor;svg' # Qt 6.10 has one Wayland platform plugin
     nvidia=yes
     base_image=ubuntu:22.04 glibc_max=2.35
     ;;
@@ -30,6 +31,7 @@ aarch64 | arm64)
     jdk_arch=aarch64 jdk_sha=8c72816a6b308842d5ed1f13e5826b69c567da4784f7238d7e800efa71fe54b1
     deno_sha=d49596c20b9788cf8f5d8ddf644103d4bde56ed239753f0bdb92ba9361d51905
     breeze_ver=6.5.5 # Breeze 6.6 needs Qt 6.10; 6.5 builds with Qt 6.8 and newer
+    wayland_plugins='libqwayland-egl.so;libqwayland-generic.so' extra_modules=svg # Qt 6.9's two (no Compositor addon installed)
     nvidia=no
     base_image=ubuntu:24.04 glibc_max=2.39
     ;;
