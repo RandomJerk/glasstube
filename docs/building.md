@@ -59,6 +59,13 @@ to a JDK 17–21 installation if it cannot find one. Running the built engine re
 Without the engine GlassTube still runs: real links play through yt-dlp, and the rest of the interface
 shows made-up content.
 
+## aarch64 (Asahi Linux, Raspberry Pi OS)
+
+Nothing differs from the steps above: the application is portable C++, and `engine/build.sh` takes Javet's
+`linux-arm64` V8 library when it runs on an ARM machine (`-PjavetArch=` overrides). The packages are built on
+ARM too (see `packaging/README.md`). Asahi has no hardware video decoder under Linux, so the processor decodes;
+choose a cheaper codec in Settings → Player (`player/codec`) if 1080p stutters.
+
 ## The sample clip
 
 Made-up videos all play `build/sample.mp4`: two minutes with the time on screen and 24 subtitle lines.

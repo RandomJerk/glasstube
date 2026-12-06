@@ -34,6 +34,7 @@ Packages are on the [releases page](https://github.com/musabalbahry/glasstube/re
 - **AppImage**, for distributions with glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 35 and later):
   ```sh
   chmod +x GlassTube-0.2.5-x86_64.AppImage && ./GlassTube-0.2.5-x86_64.AppImage
+  # on ARM (Asahi Linux, Raspberry Pi OS): use the -aarch64 files instead
   ```
 
 Each package carries its own yt-dlp and [Deno](https://deno.com) (which yt-dlp uses to answer YouTube's

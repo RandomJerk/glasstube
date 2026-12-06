@@ -1,0 +1,143 @@
+# SPDX-FileCopyrightText: 2026 Musab and the GlassTube contributors
+# SPDX-License-Identifier: MIT
+#
+# Builds the aarch64 packages (Asahi Linux, Raspberry Pi OS, ARM servers) natively on GitHub's free arm runners:
+# the AppImage and the Flatpak, from the same scripts as the x86_64 ones (packaging/README.md). Started by hand
+# (Actions -> Packages -> Run workflow); it only makes workflow artifacts. Give `release` the tag of an existing
+# release (best a draft) to attach the files to it as well.
+#
+# The first AppImage run compiles Qt's neighbours (KDE Frameworks, FFmpeg, mpv ...), about two hours on 4 cores;
+# the result is cached by the hash of the scripts that make it, so later runs only build GlassTube.
+name: Packages
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Attach the packages to this existing release tag (empty: artifacts only)"
+        required: false
+        default: ""
+permissions:
+  contents: read
+concurrency:
+  group: packages
+  cancel-in-progress: false
+
+jobs:
+  engine:
+    name: Engine (aarch64)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-35"
+      - run: engine/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine-aarch64
+          path: engine/build/dist
+          if-no-files-found: error
+
+  appimage:
+    name: AppImage (aarch64)
+    needs: engine
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: engine-aarch64
+          path: engine/build/dist
+      - name: Make room (the runner's disk is small)
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL || true
+          df -h /
+      - name: Restore the dependencies built earlier
+        id: deps
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            build-pkg/appimage-jammy/deps
+            build-pkg/appimage-jammy/qt
+            packaging/cache
+          key: appimage-aarch64-${{ hashFiles('packaging/arch.sh', 'packaging/appimage/deps.sh', 'packaging/appimage/Dockerfile', 'packaging/appimage/sources.sha256') }}
+          restore-keys: appimage-aarch64-
+      - name: Build the AppImage
+        run: JOBS=4 packaging/appimage/build.sh
+      - name: Keep the dependencies (also after a failure, so a rerun resumes)
+        if: always() && steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            build-pkg/appimage-jammy/deps
+            build-pkg/appimage-jammy/qt
+            packaging/cache
+          key: appimage-aarch64-${{ hashFiles('packaging/arch.sh', 'packaging/appimage/deps.sh', 'packaging/appimage/Dockerfile', 'packaging/appimage/sources.sha256') }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Start it offline in plain Ubuntu 22.04 and 24.04 (arm64) containers
+        run: packaging/appimage/test-old.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: appimage-aarch64
+          path: |
+            packaging/out/*.AppImage
+            packaging/out/*.zsync
+            build-pkg/appimage-jammy/test
+          if-no-files-found: warn
+
+  flatpak:
+    name: Flatpak (aarch64)
+    needs: engine
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: engine-aarch64
+          path: engine/build/dist
+      - name: Install Flatpak and its builder
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+          # Ubuntu 24.04 forbids the user namespaces bubblewrap needs
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y flathub org.kde.Platform//6.10 org.kde.Sdk//6.10 org.freedesktop.Sdk.Extension.openjdk17//25.08
+      - run: FLATPAK_BUILDER=flatpak-builder packaging/flatpak/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flatpak-aarch64
+          path: packaging/out/*.flatpak
+          if-no-files-found: error
+
+  attach:
+    name: Attach to the release
+    if: inputs.release != ''
+    needs: [appimage, flatpak]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "*-aarch64"
+          path: files
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release }}
+        run: |
+          find files -type f \( -name '*.AppImage' -o -name '*.zsync' -o -name '*.flatpak' \) -print0 \
+            | xargs -0 gh release upload "$TAG" --clobber --repo "$GITHUB_REPOSITORY"
