@@ -119,7 +119,8 @@ The network side runs on a thread of its own, so a busy window never slows a dow
 
 The player's settings menu says who decodes, "Decoded by the graphics card (nvdec)" or "by the processor", and
 what: codec, size, frame rate. **Playback statistics**, in the same menu and in the right-click menu, shows more in a
-panel over the video: dropped and late frames out of all, the measured frame rate, the buffer (`src/player/StatsPanel.cpp`).
+panel over the video: dropped and late frames out of all, the measured frame rate, the buffer, the download speed beside
+what the video needs (`src/player/StatsPanel.cpp`).
 
 Zoom, panning and the picture's colors are mpv properties (`video-zoom`, `video-pan-x`/`-y`, `contrast`,
 `brightness`, `saturation`, `gamma`, `hue`), so they cost nothing extra. Speed is mpv's `speed`.

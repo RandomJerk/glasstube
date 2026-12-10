@@ -28,6 +28,7 @@ private:
     QString video() const;
     QString frames() const;
     QString color() const;
+    QString download() const;
     QString apart() const;
     VideoSurface *m_video;
     QHash<QString, QLabel *> m_values;

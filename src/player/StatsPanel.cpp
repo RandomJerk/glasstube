@@ -38,6 +38,7 @@ StatsPanel::StatsPanel(VideoSurface *video, QWidget *overlay)
                                                 {u"sound"_s, tr("Sound")},
                                                 {u"color"_s, tr("Colors")},
                                                 {u"buffer"_s, tr("Loaded ahead")},
+                                                {u"speed"_s, tr("Download speed")},
                                                 {u"apart"_s, tr("Sound and picture")}};
     for (const auto &[name, text] : rows) {
         const int row = grid->rowCount();
@@ -80,6 +81,7 @@ void StatsPanel::refresh()
     set(u"color"_s, color());
     const QString ahead = m_video->property("demuxer-cache-duration");
     set(u"buffer"_s, ahead.isEmpty() ? QString() : tr("%1 s").arg(ahead.toDouble(), 0, 'f', 1));
+    set(u"speed"_s, download());
     set(u"apart"_s, apart());
     // Only ever wider: numbers that come and go would make it twitch.
     resize(sizeHint().expandedTo({width(), 0}).boundedTo(parentWidget()->size()));
@@ -128,6 +130,20 @@ QString StatsPanel::color() const
 {
     const QString gamma = m_video->property("video-params/gamma");
     return gamma.isEmpty() ? QString() : u"%1 (%2, %3)"_s.arg(m_video->dynamicRange(), m_video->property("video-params/primaries"), gamma);
+}
+
+/// What arrives, beside what this part of the video needs: a download slower than the video shows here first.
+/// With enough loaded ahead nothing is fetched for a while, and a speed would only look too low.
+QString StatsPanel::download() const
+{
+    if (m_video->property("demuxer-cache-duration").isEmpty())
+        return {};
+    if (m_video->property("paused-for-cache") == u"yes"_s)
+        return tr("waiting for data");
+    if (m_video->property("demuxer-cache-idle") == u"yes"_s)
+        return tr("Buffer Full");
+    const double speed = m_video->property("cache-speed").toDouble() * 8 / 1e6, needs = m_video->property("video-bitrate").toDouble() / 1e6;
+    return needs > 0 ? tr("%1 Mbit/s (the video needs %2)").arg(speed, 0, 'f', 1).arg(needs, 0, 'f', 1) : tr("%1 Mbit/s").arg(speed, 0, 'f', 1);
 }
 
 /// How far the picture is from the sound it belongs to. Nobody sees less than about 40 ms.

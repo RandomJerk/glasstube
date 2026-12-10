@@ -636,6 +636,7 @@ private Q_SLOTS:
         QTRY_VERIFY(QRegularExpression(u" / \\d+ of [1-9]\\d+ dropped \\(\\d+\\.\\d\\d%\\)"_s).match(p->value(u"frames"_s)).hasMatch());
         QVERIFY(p->value(u"size"_s).startsWith(u"%1×%2"_s.arg(v()->videoSize().width()).arg(v()->videoSize().height())));
         QTRY_VERIFY(p->value(u"size"_s).contains(u"@60"_s));
+        QTRY_VERIFY(QRegularExpression(u"^(\\d+\\.\\d Mbit/s|Buffer Full|waiting for data)"_s).match(p->value(u"speed"_s)).hasMatch());
         const qint64 before = v()->framesShown(); // a seek does not start the count again
         v()->seek(20);
         QTRY_VERIFY(v()->framesShown() > before + 10);
