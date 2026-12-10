@@ -260,11 +260,10 @@ void VideoDelegate::paintGridCard(const Card &c) const
     c.p->setPen(c.o.palette.color(QPalette::Text));
     const int used = CardPainting::drawLines(c.p, QRectF(x, y, w, c.fm.height() * 2), c.v.title, c.bold, 2);
     c.p->setPen(CardPainting::faded(c.o.palette));
-    c.p->setFont(c.o.font);
     const int ty = y + c.fm.height() * used + 3;
-    c.p->drawText(QRect(x, ty, w, c.fm.height()), Qt::AlignLeft, c.fm.elidedText(c.v.channel, Qt::ElideRight, w));
+    CardPainting::drawLines(c.p, QRectF(x, ty, w, c.fm.height()), c.v.channel, c.o.font, 1);
     const QString meta = c.v.age.isEmpty() ? c.v.views : c.v.views + u" · "_s + c.v.age;
-    c.p->drawText(QRect(x, ty + c.fm.height(), w, c.fm.height()), Qt::AlignLeft, c.fm.elidedText(meta, Qt::ElideRight, w));
+    CardPainting::drawLines(c.p, QRectF(x, ty + c.fm.height(), w, c.fm.height()), meta, c.o.font, 1);
 }
 
 /// Shorts: a tall picture, the title and the views.
@@ -365,11 +364,10 @@ void VideoDelegate::paintVideoRow(const Card &c, const QRect &box, const QRect &
     c.p->setPen(c.o.palette.color(QPalette::Text));
     const int used = CardPainting::drawLines(c.p, QRectF(x, box.top(), w, c.fm.height() * 2), c.v.title, c.bold, 2);
     c.p->setPen(CardPainting::faded(c.o.palette));
-    c.p->setFont(c.o.font);
     const int y = box.top() + c.fm.height() * used + 2;
-    c.p->drawText(QRect(x, y, w, c.fm.height()), Qt::AlignLeft, c.fm.elidedText(c.v.channel, Qt::ElideRight, w));
+    CardPainting::drawLines(c.p, QRectF(x, y, w, c.fm.height()), c.v.channel, c.o.font, 1);
     const QString meta = c.v.age.isEmpty() || w < 260 ? c.v.views : c.v.views + u" · "_s + c.v.age;
-    c.p->drawText(QRect(x, y + c.fm.height(), w, c.fm.height()), Qt::AlignLeft, c.fm.elidedText(meta, Qt::ElideRight, w));
+    CardPainting::drawLines(c.p, QRectF(x, y + c.fm.height(), w, c.fm.height()), meta, c.o.font, 1);
 }
 
 /// Where the keyboard is, when the keyboard moved it there.
