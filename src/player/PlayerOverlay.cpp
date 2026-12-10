@@ -314,6 +314,8 @@ void PlayerOverlay::setModes(bool theater, bool fullscreen)
 void PlayerOverlay::setPip(bool on)
 {
     m_isPip = on;
+    if (on && m_stats)
+        m_stats->hide(); // the small window has no room for it
     m_pip->setToolTip(on ? tr("Back to tab (P)") : tr("Picture in picture (P)"));
     layoutBar();
 }

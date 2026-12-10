@@ -649,6 +649,11 @@ private Q_SLOTS:
         QVERIFY(p->isVisible());
         o->toggleStats();
         QVERIFY(!p->isVisible());
+        o->toggleStats(); // and when the video goes into its small window
+        w->watch()->setPip(true);
+        QVERIFY(!p->isVisible());
+        w->watch()->setPip(false);
+        QVERIFY(!p->isVisible());
     }
 
     /// The interface must not wait for the video: mpv would hold its thread until each frame is due. And frames
