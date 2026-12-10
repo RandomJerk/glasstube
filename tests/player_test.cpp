@@ -233,6 +233,21 @@ private Q_SLOTS:
         QCOMPARE(s->text(), u"kf m10"_s);
         QVERIFY(!v()->paused() && !w->isFullScreen() && !v()->muted());
     }
+
+    /// Full screen hides the bar; the focus that was in it must not land in the sidebar and open Home.
+    void fullscreenFromTheBar()
+    {
+        auto *search = w->findChild<QLineEdit *>();
+        QVERIFY(search && search->isVisible());
+        search->setFocus();
+        w->toggleFullscreen();
+        QTRY_VERIFY(w->isFullScreen());
+        QVERIFY(w->watch());
+        QVERIFY(w->watch()->overlay()->hasFocus());
+        w->toggleFullscreen();
+        QTRY_VERIFY(!w->isFullScreen());
+    }
+
     void theaterAndFullscreen()
     {
         const QSize normal = v()->size();

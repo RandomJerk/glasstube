@@ -357,8 +357,10 @@ void MainWindow::toggleFullscreen()
         setWindowState(windowState() & ~Qt::WindowFullScreen);
     } else if (watch()) {
         watch()->setPip(false);
-        setWindowState(windowState() | Qt::WindowFullScreen);
+        // First, or the focus may be in the tab row or the bar: full screen hides them, the focus moves on to the list of
+        // sections, and a list that gets the focus chooses its first line, Home. The video was left for it.
         watch()->overlay()->setFocus();
+        setWindowState(windowState() | Qt::WindowFullScreen);
     }
 }
 
