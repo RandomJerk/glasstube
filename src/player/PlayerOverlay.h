@@ -41,8 +41,12 @@ public:
     void captionOpacity(bool window);
     void toggleTimed(); // comments over the video
     void togglePicture(); // zoom, position, colors
+    void toggleStats(); // dropped frames, decoder, buffer
+    /// The menu line that shows or hides them.
+    void addStatsToggle(QMenu *m);
     void takeScreenshot();
     class PicturePanel *picturePanel() const { return m_picture; }
+    class StatsPanel *statsPanel() const { return m_stats; }
     const QPainterPath &heatLine() const { return m_heatLine; }
     /// Where one wrote something, in its color.
     struct Mark
@@ -163,6 +167,7 @@ private:
     QSize m_heatSize;
     int heatHeight() const;
     class PicturePanel *m_picture = nullptr;
+    class StatsPanel *m_stats = nullptr;
     OverlayButton *m_shot, *m_lookButton, *m_note;
     VideoInfo m_full_;
     QList<Mark> m_marks;

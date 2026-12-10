@@ -13,6 +13,7 @@
 #include "player/PicturePanel.h"
 #include "player/PipWindow.h"
 #include "player/SeekBar.h"
+#include "player/StatsPanel.h"
 #include "settings/Settings.h"
 #include "sponsorblock/SponsorBlock.h"
 #include "theme/FrameClock.h"
@@ -841,6 +842,14 @@ void PlayerOverlay::togglePicture()
         m_picture = new PicturePanel(m_video, this);
     m_picture->isVisible() ? m_picture->hide() : m_picture->open();
     wake();
+}
+
+void PlayerOverlay::toggleStats()
+{
+    if (!m_stats)
+        m_stats = new StatsPanel(m_video, this);
+    m_stats->setVisible(!m_stats->isVisible());
+    m_stats->raise();
 }
 
 void PlayerOverlay::takeScreenshot()

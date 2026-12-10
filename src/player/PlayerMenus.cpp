@@ -5,6 +5,7 @@
 #include "media/VideoSurface.h"
 #include "player/OverlayButton.h"
 #include "player/PlayerOverlay.h"
+#include "player/StatsPanel.h"
 #include "settings/Settings.h"
 #include "sponsorblock/SponsorBlock.h"
 #include "theme/Glyphs.h"
@@ -52,6 +53,7 @@ void PlayerOverlay::openSettings()
         = m->addAction(m_video->gpuDecoder().isEmpty() ? tr("Decoded by the processor · %1").arg(m_video->videoFacts())
                                                        : tr("Decoded by the graphics card (%1) · %2").arg(m_video->gpuDecoder(), m_video->videoFacts()));
     how->setEnabled(false);
+    addStatsToggle(m);
     m->addSeparator();
     addSponsorBlockMenu(m->addMenu(tr("SponsorBlock")));
     addDislikesToggle(m);
@@ -63,6 +65,14 @@ void PlayerOverlay::openSettings()
     const QPoint at = m_gear->mapToGlobal(QPoint(m_gear->width(), 0));
     const QSize s = m->sizeHint();
     m->popup(at - QPoint(s.width(), s.height() + 4));
+}
+
+void PlayerOverlay::addStatsToggle(QMenu *m)
+{
+    QAction *a = m->addAction(Glyphs::theme("view-statistics", "office-chart-line"), tr("Playback statistics"));
+    a->setCheckable(true);
+    a->setChecked(m_stats && m_stats->isVisible());
+    connect(a, &QAction::triggered, this, &PlayerOverlay::toggleStats);
 }
 
 /// Whatever did not fit in the bar is still one click away.

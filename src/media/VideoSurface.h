@@ -63,6 +63,9 @@ public:
     QString property(const char *name) const;
     /// New pictures drawn since this video was opened, for the statistics.
     qint64 framesShown() const { return m_frames; }
+    /// Frames left out since this video was opened: "dropped" because they came too late to show, "skipped" by the
+    /// decoder to catch up, "late" shown but not on time. mpv counts anew after every seek; these go on, as on youtube.com.
+    qint64 framesLost(const char *which) const { return m_lost.value(which).sum; }
     /// Whether a video in the window of `in` would be shown as HDR now: the "HDR videos" setting allows it
     /// (GLASSTUBE_HDR=1 or =0 overrides the setting), the platform can do it, and on "automatic" the screen the window
     /// is on is in HDR mode. Ask before choosing a stream: StreamResolver takes the HDR format only when this says yes.
@@ -174,6 +177,12 @@ private:
     void showFrame();
     void countFrame();
     qint64 m_frames = 0;
+    struct Counted
+    {
+        qint64 last = 0, sum = 0;
+    };
+    QHash<QByteArray, Counted> m_lost;
+    bool countLost(const QByteArrayView &name, qint64 now);
     QTimer m_due; // until the frame mpv handed over is due
     void releaseRenderContext();
     void updateMask();

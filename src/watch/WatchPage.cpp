@@ -1689,5 +1689,6 @@ void WatchPage::popupMenu(const QPoint &global)
         });
     connect(m->addAction(Glyphs::theme("view-fullscreen"), m_full ? tr("Exit Full Screen") : tr("Full Screen")), &QAction::triggered, m_overlay,
             &PlayerOverlay::fullscreenRequested);
+    m_overlay->addStatsToggle(m);
     m->popup(global);
 }

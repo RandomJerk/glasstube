@@ -13,6 +13,7 @@
 #include "player/PicturePanel.h"
 #include "player/PlayerOverlay.h"
 #include "player/SeekBar.h"
+#include "player/StatsPanel.h"
 #include "settings/Settings.h"
 #include "sponsorblock/SponsorBlock.h"
 #include "sponsorblock/SponsorSkipper.h"
@@ -620,6 +621,36 @@ private Q_SLOTS:
         key(Qt::Key_Z);
         QVERIFY(!p->isVisible());
     }
+    void statistics()
+    {
+        if (!w->watch())
+            w->page()->goVideo(videos[0]);
+        auto *o = w->watch()->overlay();
+        v()->setPaused(false);
+        QTRY_VERIFY(!v()->videoSize().isEmpty());
+        o->toggleStats();
+        auto *p = o->statsPanel();
+        QVERIFY(p && p->isVisible());
+        QVERIFY(QRect(QPoint(), o->size()).contains(p->geometry()));
+        QTRY_VERIFY(v()->framesShown() > 10);
+        QTRY_VERIFY(QRegularExpression(u" / \\d+ of [1-9]\\d+ dropped \\(\\d+\\.\\d\\d%\\)"_s).match(p->value(u"frames"_s)).hasMatch());
+        QVERIFY(p->value(u"size"_s).startsWith(u"%1×%2"_s.arg(v()->videoSize().width()).arg(v()->videoSize().height())));
+        QTRY_VERIFY(p->value(u"size"_s).contains(u"@60"_s));
+        const qint64 before = v()->framesShown(); // a seek does not start the count again
+        v()->seek(20);
+        QTRY_VERIFY(v()->framesShown() > before + 10);
+        if (const QString d = qEnvironmentVariable("GLASSTUBE_LOOK"); !d.isEmpty()) {
+            QTest::qWait(1200);
+            w->grab().save(d + u"/l_statistics.png"_s);
+        }
+        v()->seek(v()->duration() - 0.5); // closes by itself at the end
+        QTRY_VERIFY(!p->isVisible()); // the next video may already be playing: ended() is true only for a moment
+        o->toggleStats();
+        QVERIFY(p->isVisible());
+        o->toggleStats();
+        QVERIFY(!p->isVisible());
+    }
+
     /// The interface must not wait for the video: mpv would hold its thread until each frame is due. And frames
     /// are still shown one by one, not in bursts.
     void videoDoesNotHoldTheInterface()

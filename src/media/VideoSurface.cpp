@@ -686,6 +686,8 @@ void VideoSurface::start()
     mpv_observe_property(m_mpv, 0, "eof-reached", MPV_FORMAT_FLAG);
     mpv_observe_property(m_mpv, 0, "dwidth", MPV_FORMAT_INT64);
     mpv_observe_property(m_mpv, 0, "dheight", MPV_FORMAT_INT64);
+    for (const char *d : {"frame-drop-count", "decoder-frame-drop-count", "vo-delayed-frame-count"})
+        mpv_observe_property(m_mpv, 0, d, MPV_FORMAT_INT64);
     mpv_set_wakeup_callback(
         m_mpv,
         [](void *self) {
@@ -761,6 +763,7 @@ void VideoSurface::beginLoading()
     m_error.clear();
     m_loading = true;
     m_frames = 0;
+    m_lost.clear();
     command({"stop"});
     Q_EMIT positionChanged();
     Q_EMIT stateChanged();
@@ -1240,6 +1243,20 @@ void VideoSurface::createRender()
     m_revive = false;
 }
 
+/// One of mpv's three counters changed. It starts from 0 again after a seek, so what it added is summed up here.
+bool VideoSurface::countLost(const QByteArrayView &name, qint64 now)
+{
+    static const QHash<QByteArray, QByteArray> ours {
+        {"frame-drop-count", "dropped"}, {"decoder-frame-drop-count", "skipped"}, {"vo-delayed-frame-count", "late"}};
+    const auto which = ours.constFind(name.toByteArray());
+    if (which == ours.cend())
+        return false;
+    Counted &c = m_lost[*which];
+    c.sum += now >= c.last ? now - c.last : now;
+    c.last = now;
+    return true;
+}
+
 /// Called before each render: is the frame mpv has ready a new one, or the last one again?
 void VideoSurface::countFrame()
 {
@@ -1379,6 +1396,8 @@ void VideoSurface::drainEvents()
             continue;
         auto *p = static_cast<mpv_event_property *>(e->data);
         const QByteArrayView name(p->name);
+        if (p->format == MPV_FORMAT_INT64 && countLost(name, *static_cast<qint64 *>(p->data)))
+            continue;
         if (p->format == MPV_FORMAT_DOUBLE) {
             (name == "duration" ? m_duration : name == "time-pos" ? m_pos : m_buffered) = *static_cast<double *>(p->data);
             Q_EMIT positionChanged();
