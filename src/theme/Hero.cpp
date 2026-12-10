@@ -64,25 +64,30 @@ void Hero::enter(const QString &id, QWidget *page, const QRect &target, VideoSur
     h->m_from = QRectF(win->mapFromGlobal(last().from.topLeft()), last().from.size());
     h->m_to = QRectF(page->mapTo(win, target.topLeft()), target.size());
     last() = {};
-    const auto leave = [h] { h->m_leaving = true; };
-    connect(video, &VideoSurface::restarted, h, leave);
-    connect(video, &VideoSurface::failed, h, leave);
-    connect(video, &QObject::destroyed, h, &QWidget::close);
-    QTimer::singleShot(Motion::ms(9000), h, leave); // never in the way for long
     auto s = std::make_shared<Spring>(0, 210, 24);
     s->target = 1;
-    FrameClock::self().run(h, [h, s](double dt) {
-        s->step(dt);
+    const auto tick = [h, s](double dt) {
+        const bool moving = s->step(dt);
         h->m_t = s->value;
         if (h->m_leaving && s->value > 0.97)
             h->m_fade -= dt / 0.16;
-        h->update();
+        h->redraw();
         if (h->m_fade <= 0) {
             h->close();
             return false;
         }
-        return true;
-    });
+        return moving || h->m_leaving; // arrived: nothing to draw until the video has a picture
+    };
+    const auto leave = [h, tick] {
+        h->m_leaving = true;
+        FrameClock::self().run(h, tick);
+    };
+    connect(video, &VideoSurface::restarted, h, leave);
+    connect(video, &VideoSurface::failed, h, leave);
+    connect(video, &QObject::destroyed, h, &QWidget::close);
+    QTimer::singleShot(Motion::ms(9000), h, leave); // never in the way for long
+    h->m_leaving = !video->loading(); // it can already play: restarted() came before this was listening
+    FrameClock::self().run(h, tick);
 }
 
 void Hero::fly(QWidget *window, const QPixmap &pm, const QRect &from, const QPoint &to)
@@ -95,7 +100,7 @@ void Hero::fly(QWidget *window, const QPixmap &pm, const QRect &from, const QPoi
     h->m_to = QRectF(window->mapFromGlobal(to) - QPoint(16, 9), QSizeF(32, 18));
     FrameClock::self().run(h, [h](double dt) {
         h->m_t += dt / 0.52;
-        h->update();
+        h->redraw();
         if (h->m_t >= 1) {
             h->close();
             return false;
@@ -119,7 +124,7 @@ void Hero::back(QWidget *window, const QPixmap &pm, const QRect &from, const QRe
         h->m_t = s->value;
         if (s->value > 0.96)
             h->m_fade -= dt / 0.14;
-        h->update();
+        h->redraw();
         if (h->m_fade <= 0) {
             h->close();
             return false;
@@ -137,13 +142,31 @@ void Hero::burst(QWidget *near, const QColor &c)
     h->m_color = c;
     FrameClock::self().run(h, [h](double dt) {
         h->m_t += dt / 0.6;
-        h->update();
+        h->redraw();
         if (h->m_t >= 1) {
             h->close();
             return false;
         }
         return true;
     });
+}
+
+/// Where the picture is at this moment (a burst of sparks: all the room it needs).
+QRectF Hero::picture() const
+{
+    if (m_kind == Burst)
+        return QRectF(0, 0, 100, 100).translated(m_from.center() - QPointF(m_from.width() * 0.2 + 50, 50));
+    if (m_kind != Fly)
+        return mix(m_from, m_to, m_t);
+    const double t = m_t * m_t * (3 - 2 * m_t);
+    return mix(m_from, m_to, t).translated(0, -std::sin(t * M_PI) * 60); // in an arc
+}
+
+void Hero::redraw()
+{
+    const QRect now = picture().toAlignedRect().adjusted(-2, -2, 2, 2);
+    update(now.united(m_drawn));
+    m_drawn = now;
 }
 
 void Hero::paintEvent(QPaintEvent *)
@@ -168,16 +191,8 @@ void Hero::paintEvent(QPaintEvent *)
         p.drawEllipse(c, 6 + 22 * out, 6 + 22 * out);
         return;
     }
-    QRectF r;
-    if (m_kind == Enter || m_kind == Back) {
-        r = mix(m_from, m_to, m_t);
-        p.setOpacity(qBound(0.0, m_fade, 1.0));
-    } else {
-        const double t = m_t * m_t * (3 - 2 * m_t);
-        r = mix(m_from, m_to, t);
-        r.translate(0, -std::sin(t * M_PI) * 60); // in an arc
-        p.setOpacity(1 - qMax(0.0, (m_t - 0.75) / 0.25));
-    }
+    const QRectF r = picture();
+    p.setOpacity(m_kind == Fly ? 1 - qMax(0.0, (m_t - 0.75) / 0.25) : qBound(0.0, m_fade, 1.0));
     QPainterPath clip;
     clip.addRoundedRect(r, 10, 10);
     p.setClipPath(clip);

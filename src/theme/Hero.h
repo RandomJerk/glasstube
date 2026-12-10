@@ -29,10 +29,14 @@ protected:
 private:
     enum Kind { Enter, Fly, Burst, Back };
     Hero(Kind k, QWidget *window);
+    QRectF picture() const;
+    /// Asks for the part of the window that the moving thing covers now or covered a frame ago.
+    void redraw();
     Kind m_kind;
+    QRect m_drawn;
     QPixmap m_pm;
     QRectF m_from, m_to;
     QColor m_color;
     double m_t = 0, m_fade = 1;
-    bool m_leaving = false;
+    bool m_leaving = false; // the video has its own picture: fade away
 };
