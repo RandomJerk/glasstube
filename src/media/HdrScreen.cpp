@@ -21,7 +21,7 @@ struct Asked
 {
     wp_color_manager_v1 *manager = nullptr;
     uint32_t max = 0, reference = 0;
-    bool luminances = false, done = false, failed = false;
+    bool luminances = false, srgb = false, done = false, failed = false;
 };
 
 void global(void *data, wl_registry *registry, uint32_t name, const char *interface, uint32_t)
@@ -51,6 +51,10 @@ void infoIcc(void *, wp_image_description_info_v1 *, int32_t fd, uint32_t)
 }
 void infoPrimaries(void *, wp_image_description_info_v1 *, int32_t, int32_t, int32_t, int32_t, int32_t, int32_t, int32_t, int32_t) { }
 void infoNamed(void *, wp_image_description_info_v1 *, uint32_t) { }
+void infoPrimariesNamed(void *data, wp_image_description_info_v1 *, uint32_t primaries)
+{
+    static_cast<Asked *>(data)->srgb = primaries == WP_COLOR_MANAGER_V1_PRIMARIES_SRGB;
+}
 void infoLuminances(void *data, wp_image_description_info_v1 *, uint32_t, uint32_t max, uint32_t reference)
 {
     auto *a = static_cast<Asked *>(data);
@@ -60,12 +64,12 @@ void infoLuminances(void *data, wp_image_description_info_v1 *, uint32_t, uint32
 }
 void infoTargetLuminance(void *, wp_image_description_info_v1 *, uint32_t, uint32_t) { }
 const wp_image_description_info_v1_listener infoListener {
-    infoDone, infoIcc, infoPrimaries, infoNamed, infoNamed, infoNamed, infoLuminances, infoPrimaries, infoTargetLuminance, infoNamed, infoNamed,
+    infoDone, infoIcc, infoPrimaries, infoPrimariesNamed, infoNamed, infoNamed, infoLuminances, infoPrimaries, infoTargetLuminance, infoNamed, infoNamed,
 };
 }
 
 // The compositor describes each output's colors with an "image description". Its information comes as a series of
-// events (primaries, curve, luminances, ... , then "done"); the luminances are all that is wanted here.
+// events (primaries, curve, luminances, ... , then "done"); the luminances and the named primaries are wanted here.
 static void askOutput(Asked &a, wl_output *screen, wl_display *display, wl_event_queue *queue)
 {
     wp_color_management_output_v1 *output = wp_color_manager_v1_get_output(a.manager, screen);
@@ -107,7 +111,7 @@ HdrScreen::Info HdrScreen::of(QScreen *screen)
     wl_registry_destroy(registry);
     wl_proxy_wrapper_destroy(wrapped);
     wl_event_queue_destroy(queue);
-    return a.luminances ? Info {true, double(a.max), double(a.reference)} : Info {};
+    return a.luminances ? Info {true, double(a.max), double(a.reference), a.srgb} : Info {};
 }
 
 #else

@@ -2185,12 +2185,13 @@ private Q_SLOTS:
     // run on is an SDR one, whatever the graphics driver could do.
     void noHdrWithoutAnHdrScreen()
     {
-        // The rule for a screen: HDR mode means it goes well above its own white.
+        // The rule for a screen: HDR mode means it goes above its own white, with colors that are not sRGB's.
         QVERIFY(!HdrScreen::Info {}.hdr()); // the compositor said nothing (no color management, X11)
         QVERIFY(!(HdrScreen::Info {true, 200, 200}.hdr())); // KWin, a screen in SDR mode
         QVERIFY((HdrScreen::Info {true, 409, 348}.hdr())); // an HDR400 panel in HDR mode, SDR brightness set high
         QVERIFY((HdrScreen::Info {true, 980, 191}.hdr())); // KWin, the same screen in HDR mode
         QVERIFY(!(HdrScreen::Info {true, 980, 0}.hdr()));
+        QVERIFY(!(HdrScreen::Info {true, 200, 81, true}.hdr())); // an SDR screen with its brightness turned down
 
         const QByteArray env = qgetenv("GLASSTUBE_HDR");
         const bool had = qEnvironmentVariableIsSet("GLASSTUBE_HDR");
