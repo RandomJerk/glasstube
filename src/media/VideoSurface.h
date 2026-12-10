@@ -5,6 +5,7 @@
 #include <QHash>
 #include <QOpenGLWidget>
 #include <QPointer>
+#include <QTimer>
 
 #include <functional>
 #include <memory>
@@ -60,6 +61,8 @@ public:
     /// "HDR → SDR" (an HDR stream that mpv maps down, because it cannot be shown as HDR here).
     QString dynamicRange() const;
     QString property(const char *name) const;
+    /// New pictures drawn since this video was opened, for the statistics.
+    qint64 framesShown() const { return m_frames; }
     /// Whether a video in the window of `in` would be shown as HDR now: the "HDR videos" setting allows it
     /// (GLASSTUBE_HDR=1 or =0 overrides the setting), the platform can do it, and on "automatic" the screen the window
     /// is on is in HDR mode. Ask before choosing a stream: StreamResolver takes the HDR format only when this says yes.
@@ -168,6 +171,10 @@ private:
     void load();
     void drainEvents();
     void frameReady();
+    void showFrame();
+    void countFrame();
+    qint64 m_frames = 0;
+    QTimer m_due; // until the frame mpv handed over is due
     void releaseRenderContext();
     void updateMask();
 

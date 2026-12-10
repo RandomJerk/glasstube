@@ -66,6 +66,9 @@ void VideoSurface::useDesktopGL()
     f.setRenderableType(QSurfaceFormat::OpenGL);
     f.setProfile(QSurfaceFormat::CoreProfile);
     f.setVersion(3, 3);
+    // The window is paced by the compositor's frame callbacks. A swap that waits for the screen as well holds the
+    // interface's thread, and video frames due meanwhile came late: 25 to 46 of 255 by more than 4 ms.
+    f.setSwapInterval(0);
     QSurfaceFormat::setDefaultFormat(f);
     // Lets the surface move into the picture-in-picture window without losing its context.
     QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
@@ -499,12 +502,14 @@ void VideoSurface::paintHdr(int fbo, int w, int h)
     if (!m_render || !m_hdrOut)
         return;
     mpv_opengl_fbo target {fbo, w, h, m_hdrWin->fboFormat()};
-    int flip = 1;
+    int flip = 1, wait = 0; // see frameReady()
     mpv_render_param params[] = {
         {MPV_RENDER_PARAM_OPENGL_FBO, &target},
         {MPV_RENDER_PARAM_FLIP_Y, &flip},
+        {MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, &wait},
         {MPV_RENDER_PARAM_INVALID, nullptr},
     };
+    countFrame();
     mpv_render_context_render(m_render, params);
     // Opaque, except for the rounded corners, as in the widget.
     f->glBindFramebuffer(GL_FRAMEBUFFER, fbo);
@@ -580,6 +585,9 @@ VideoSurface::VideoSurface(QWidget *parent)
     : QOpenGLWidget(parent)
 {
     setMinimumSize(160, 90);
+    m_due.setSingleShot(true);
+    m_due.setTimerType(Qt::PreciseTimer);
+    connect(&m_due, &QTimer::timeout, this, &VideoSurface::showFrame);
     connect(this, &VideoSurface::stateChanged, this, &VideoSurface::updateAwake);
     m_maxHeight = qMax(0, Settings::Player::quality.get()); // the quality last chosen in the player's menu
 }
@@ -752,6 +760,7 @@ void VideoSurface::beginLoading()
     m_ended = m_captions = false;
     m_error.clear();
     m_loading = true;
+    m_frames = 0;
     command({"stop"});
     Q_EMIT positionChanged();
     Q_EMIT stateChanged();
@@ -1231,8 +1240,35 @@ void VideoSurface::createRender()
     m_revive = false;
 }
 
+/// Called before each render: is the frame mpv has ready a new one, or the last one again?
+void VideoSurface::countFrame()
+{
+    mpv_render_frame_info next {};
+    if (mpv_render_context_get_info(m_render, {MPV_RENDER_PARAM_NEXT_FRAME_INFO, &next}) >= 0 && next.flags & MPV_RENDER_FRAME_INFO_PRESENT
+        && !(next.flags & (MPV_RENDER_FRAME_INFO_REDRAW | MPV_RENDER_FRAME_INFO_REPEAT)))
+        ++m_frames;
+}
+
+/// mpv hands over each frame a little early (video-timing-offset). It is drawn when it is due, and the interface goes on
+/// meanwhile: the render calls themselves do not wait (BLOCK_FOR_TARGET_TIME 0).
 void VideoSurface::frameReady()
 {
+    if (!m_render)
+        return;
+    mpv_render_frame_info next {};
+    const bool known = mpv_render_context_get_info(m_render, {MPV_RENDER_PARAM_NEXT_FRAME_INFO, &next}) >= 0 && next.flags & MPV_RENDER_FRAME_INFO_PRESENT;
+    // Microseconds, says render.h; nanoseconds, in mpv 0.42. A frame is never far ahead, so the size tells.
+    const qint64 now = mpv_get_time_us(m_mpv), due = next.target_time / 100 > now ? next.target_time / 1000 : next.target_time;
+    const qint64 early = known && due > 0 ? (due - now) / 1000 : 0; // in ms
+    if (early > 0)
+        m_due.start(int(qMin<qint64>(early, 100)));
+    else
+        showFrame();
+}
+
+void VideoSurface::showFrame()
+{
+    m_due.stop();
     if (isVisible()) {
         if (m_hdrOut) {
             placeHdr(); // an ancestor may have moved it
@@ -1247,8 +1283,10 @@ void VideoSurface::frameReady()
         return;
     if (!renderCurrent())
         return;
-    int skip = 1;
-    mpv_render_param params[] = {{MPV_RENDER_PARAM_SKIP_RENDERING, &skip}, {MPV_RENDER_PARAM_INVALID, nullptr}};
+    int skip = 1, wait = 0;
+    mpv_render_param params[]
+        = {{MPV_RENDER_PARAM_SKIP_RENDERING, &skip}, {MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, &wait}, {MPV_RENDER_PARAM_INVALID, nullptr}};
+    countFrame();
     mpv_render_context_render(m_render, params);
     renderDone();
 }
@@ -1292,12 +1330,14 @@ void VideoSurface::paintGL()
     if (m_render && !m_hdrOut) { // as HDR it is drawn by the window above this widget
         const qreal dpr = devicePixelRatioF();
         mpv_opengl_fbo fbo {int(defaultFramebufferObject()), qRound(width() * dpr), qRound(height() * dpr), 0};
-        int flip = 1;
+        int flip = 1, wait = 0; // see frameReady()
         mpv_render_param params[] = {
             {MPV_RENDER_PARAM_OPENGL_FBO, &fbo},
             {MPV_RENDER_PARAM_FLIP_Y, &flip},
+            {MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, &wait},
             {MPV_RENDER_PARAM_INVALID, nullptr},
         };
+        countFrame();
         mpv_render_context_render(m_render, params);
     }
     // Force alpha to 1: otherwise the desktop can show through the video.

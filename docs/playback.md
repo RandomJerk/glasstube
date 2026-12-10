@@ -129,6 +129,10 @@ Zoom, panning and the picture's colors are mpv properties (`video-zoom`, `video-
 framebuffer, which is then drawn into the widget with a small shader that rounds its corners. It is always opaque,
 even when the window around it is translucent glass, so the desktop never shows through a dark scene.
 
+mpv hands over each frame a little before it is due and would then wait inside the render call. That call runs on the
+interface's thread, so the whole window would move at the video's frame rate. The render calls therefore never wait
+(`BLOCK_FOR_TARGET_TIME` 0); `VideoSurface::frameReady` reads when the frame is due and a timer draws it then.
+
 mpv is only created the first time a surface is shown. A tab opened in the background costs nothing until it is
 visited.
 

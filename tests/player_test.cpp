@@ -620,6 +620,33 @@ private Q_SLOTS:
         key(Qt::Key_Z);
         QVERIFY(!p->isVisible());
     }
+    /// The interface must not wait for the video: mpv would hold its thread until each frame is due. And frames
+    /// are still shown one by one, not in bursts.
+    void videoDoesNotHoldTheInterface()
+    {
+        if (!w->watch())
+            w->page()->goVideo(videos[0]);
+        v()->setPaused(false);
+        QTRY_VERIFY(v()->position() > 0.5);
+        v()->setSpeed(0.25); // few frames a second: long waits, if there are any
+        QTest::qWait(500);
+        QElapsedTimer clock;
+        QEventLoop loop;
+        QTimer every;
+        every.setTimerType(Qt::PreciseTimer);
+        int ticks = 0;
+        connect(&every, &QTimer::timeout, &loop, [&] { ++ticks; });
+        QTimer::singleShot(1500, &loop, &QEventLoop::quit);
+        every.start(5);
+        clock.start();
+        const qint64 before = v()->framesShown();
+        loop.exec();
+        const qint64 shown = v()->framesShown() - before; // 60 a second at a quarter of the speed, for 1.5 s: about 22
+        v()->setSpeed(1);
+        QVERIFY2(shown >= 15 && shown <= 30, qPrintable(QString::number(shown)));
+        QVERIFY2(ticks > clock.elapsed() / 5 / 2, qPrintable(QString::number(ticks)));
+    }
+
     void screenshots()
     {
         QTemporaryDir dir;
