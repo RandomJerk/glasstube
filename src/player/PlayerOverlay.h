@@ -135,6 +135,7 @@ private:
     void connectControls();
     void connectSeekPreview();
     void followPosition();
+    QString timeText() const;
     void followTimedComments();
     void setUpTimers();
     void setUpAnimations();
@@ -235,7 +236,7 @@ private:
     qreal m_seekFrameAlpha = 0;
     QPointF m_dragFrom;
     QPoint m_pressAt;
-    QString m_feedbackText, m_lastChapter;
+    QString m_feedbackText, m_lastChapter, m_lastTime;
     double m_lastDuration = 0;
     QIcon m_feedbackIcon;
 };

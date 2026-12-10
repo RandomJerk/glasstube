@@ -22,10 +22,18 @@ SeekBar::SeekBar(const qreal *fade, QWidget *parent)
 
 void SeekBar::setTimes(double position, double duration, double buffered)
 {
+    // Called for every video frame, while the bar moves by a fraction of a pixel: repaint only when it shows.
+    const auto shown = [this] {
+        const qreal dpr = devicePixelRatioF();
+        return std::pair(qRound(xAt(m_pos) * dpr), qRound(xAt(m_buffered) * dpr));
+    };
+    const auto before = shown();
+    const bool sameLength = m_duration == duration;
     m_pos = position;
     m_duration = duration;
     m_buffered = buffered;
-    update();
+    if (!sameLength || shown() != before)
+        update();
 }
 
 double SeekBar::timeAt(double x) const

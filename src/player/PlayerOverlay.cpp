@@ -229,9 +229,19 @@ void PlayerOverlay::followPosition()
         m_lastChapter = c;
         m_lastDuration = m_video->duration();
         layoutBar();
+        m_chapterButton->update(); // its name is drawn from the position
     }
-    update(m_timeRect);
-    m_chapterButton->update();
+    // The position changes with every video frame, the clock once a second: repaint it only then.
+    if (const QString t = timeText(); t != m_lastTime) {
+        m_lastTime = t;
+        update(m_timeRect);
+    }
+}
+
+QString PlayerOverlay::timeText() const
+{
+    const double pos = m_video->position(), dur = m_video->duration();
+    return (m_remaining ? u"-"_s + Duration::clock(dur - pos) : Duration::clock(pos)) + (width() < 400 ? QString() : u" / "_s + Duration::clock(dur));
 }
 
 /// The comment about the moment playing now, shown over the video while it is fresh.
@@ -686,9 +696,7 @@ void PlayerOverlay::paintControls(QPainter &p)
     for (const QRect &r : std::as_const(m_pills))
         p.drawRoundedRect(r, 20, 20);
     p.setPen(ink);
-    const double pos = m_video->position(), dur = m_video->duration();
-    p.drawText(m_timeRect, Qt::AlignCenter,
-               (m_remaining ? u"-"_s + Duration::clock(dur - pos) : Duration::clock(pos)) + (width() < 400 ? QString() : u" / "_s + Duration::clock(dur)));
+    p.drawText(m_timeRect, Qt::AlignCenter, timeText());
     if (m_seek->hoverTime() >= 0)
         paintPreview(&p);
 }

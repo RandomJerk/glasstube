@@ -683,6 +683,38 @@ private Q_SLOTS:
         QVERIFY2(ticks > clock.elapsed() / 5 / 2, qPrintable(QString::number(ticks)));
     }
 
+    /// The position arrives with every video frame; the bar is drawn again only when it shows something else.
+    void seekBarRepaintsOnlyWhenItMoves()
+    {
+        struct Paints : QObject
+        {
+            int count = 0;
+            bool eventFilter(QObject *, QEvent *e) override
+            {
+                count += e->type() == QEvent::Paint;
+                return false;
+            }
+        } paints;
+        const qreal fade = 1;
+        SeekBar bar(&fade, nullptr);
+        bar.resize(416, bar.height()); // 400 px of bar for 400 s: a pixel a second
+        bar.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&bar));
+        bar.setTimes(100, 400, 200);
+        QTest::qWait(50);
+        bar.installEventFilter(&paints);
+        for (int frame = 1; frame <= 5; ++frame) // five frames of a 60 fps video
+            bar.setTimes(100 + frame / 60.0, 400, 200);
+        QTest::qWait(50);
+        QCOMPARE(paints.count, 0);
+        bar.setTimes(110, 400, 200);
+        QTRY_COMPARE(paints.count, 1);
+        bar.setTimes(110, 400, 250); // more has loaded
+        QTRY_COMPARE(paints.count, 2);
+        bar.setTimes(110, 800, 250); // another length
+        QTRY_COMPARE(paints.count, 3);
+    }
+
     void screenshots()
     {
         QTemporaryDir dir;
