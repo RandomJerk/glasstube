@@ -1143,7 +1143,7 @@ private Q_SLOTS:
         QTRY_VERIFY(!surface->property("ytdl-raw-options").isEmpty());
         const QString raw = surface->property("ytdl-raw-options");
         QVERIFY2(raw.contains(u"cookies="_s + file), qPrintable(raw));
-        QVERIFY2(raw.contains(u"player_js_variant=tv"_s), qPrintable(raw));
+        QVERIFY2(!raw.contains(u"player_js_variant"_s), qPrintable(raw));
         Settings::Access::cookies.set(QString());
     }
 

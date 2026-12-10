@@ -70,8 +70,9 @@ QString YouTube::program()
 
 QStringList YouTube::commonArguments()
 {
-    // yt-dlp's challenge solver fails on the "main" player script of late 2026; "tv" is its default from 2026.11.23 on
-    QStringList a {u"--extractor-args"_s, u"youtube:player_js_variant=tv"_s};
+    // No player_js_variant: yt-dlp picks the "tv" player itself since 2026.11.23, and 2026.12.06 fails every video
+    // ("Unsupported url scheme") when the variant it would choose anyway is asked for explicitly
+    QStringList a;
     const QString c = Settings::Access::cookies.get();
     if (c.startsWith("browser:"_L1) && c.size() > 8)
         a << u"--cookies-from-browser"_s << c.mid(8);
