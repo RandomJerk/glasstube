@@ -1257,6 +1257,19 @@ bool VideoSurface::countLost(const QByteArrayView &name, qint64 now)
     return true;
 }
 
+/// The position moved on, about once a frame: tell mpv whether to leave late frames out from here (see LateFrames).
+void VideoSurface::keepInStep()
+{
+    double behind = 0; // seconds the picture is behind the sound
+    // Without sound there is nothing to be in step with, and mpv's own rule stays.
+    const bool known = mpv_get_property(m_mpv, "avsync", MPV_FORMAT_DOUBLE, &behind) >= 0;
+    const bool leaveOut = !known || m_late.leaveOut(behind);
+    if (m_leaveOut == leaveOut)
+        return;
+    m_leaveOut = leaveOut;
+    set("framedrop", leaveOut ? "vo" : "no");
+}
+
 /// Called before each render: is the frame mpv has ready a new one, or the last one again?
 void VideoSurface::countFrame()
 {
@@ -1400,6 +1413,8 @@ void VideoSurface::drainEvents()
             continue;
         if (p->format == MPV_FORMAT_DOUBLE) {
             (name == "duration" ? m_duration : name == "time-pos" ? m_pos : m_buffered) = *static_cast<double *>(p->data);
+            if (name == "time-pos")
+                keepInStep();
             Q_EMIT positionChanged();
         } else if (p->format == MPV_FORMAT_FLAG && name == "eof-reached") {
             const bool end = *static_cast<int *>(p->data);

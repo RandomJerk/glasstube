@@ -115,12 +115,21 @@ The network side runs on a thread of its own, so a busy window never slows a dow
 | `cache-pause-wait` | `0.3` | Resume quickly after running out |
 | `sub-visibility`, `sid` | `no` | Captions are drawn by GlassTube (`src/captions/`), not by mpv |
 | `osd-level` | `0` | Controls are GlassTube's own |
+| `framedrop` | `no`, and `vo` while catching up | Late frames are shown while the picture keeps up with the sound (below) |
 | `ytdl` | `yes` | For the fallback above |
 
 The player's settings menu says who decodes, "Decoded by the graphics card (nvdec)" or "by the processor", and
 what: codec, size, frame rate. **Playback statistics**, in the same menu and in the right-click menu, shows more in a
 panel over the video: dropped and late frames out of all, the measured frame rate, the buffer, the download speed beside
 what the video needs (`src/player/StatsPanel.cpp`).
+
+**Late frames.** mpv leaves a frame out when the one before it was taken so late that this one's time is already
+over. GlassTube takes a frame only when the window is next repainted, and on some machines that is often late enough
+for the rule although the screen still had a turn for the frame that goes: 4 to 13 % of all frames went on two
+machines with Intel graphics, on 60 Hz and on 144 Hz screens. So nothing is left out while the picture keeps up with
+the sound (`avsync`). When it is more than 40 ms behind for six readings in a row, or more than 100 ms once, mpv's
+rule applies until the gap is under 10 ms (`src/media/LateFrames.h`). This does not help where the screen itself
+misses a refresh: then one frame has no turn, and it is left out a moment later instead of at once.
 
 Zoom, panning and the picture's colors are mpv properties (`video-zoom`, `video-pan-x`/`-y`, `contrast`,
 `brightness`, `saturation`, `gamma`, `hue`), so they cost nothing extra. Speed is mpv's `speed`.

@@ -7,6 +7,7 @@
 #include "comments/CommentItem.h"
 #include "comments/CommentsPanel.h"
 #include "library/Library.h"
+#include "media/LateFrames.h"
 #include "media/Screenshot.h"
 #include "media/VideoSurface.h"
 #include "player/OverlaySlider.h"
@@ -990,6 +991,29 @@ private Q_SLOTS:
     }
     // An HDR window that gets no renderer must not leave the picture waiting forever: after three seconds the
     // picture is back in the widget, and HDR is not tried again.
+    void lateFramesGoOnlyWhenBehind()
+    {
+        LateFrames f;
+        for (int i = 0; i < 30; ++i) // a late frame now and then is not being behind
+            QVERIFY(!f.leaveOut(i % 3 ? 0.0 : 0.043));
+        for (int i = 0; i < 5; ++i) // five readings in a row are not yet
+            QVERIFY(!f.leaveOut(0.045));
+        QVERIFY(f.leaveOut(0.045)); // the sixth is
+        QVERIFY(f.leaveOut(0.030)); // and it goes on until the picture has caught up, not just to where it began
+        QVERIFY(!f.leaveOut(0.005));
+        QVERIFY(!f.leaveOut(0.045)); // counting starts anew
+        LateFrames far; // far behind at once, as while the window changes size: no waiting for six
+        QVERIFY(far.leaveOut(0.150));
+        QVERIFY(!far.leaveOut(0.0));
+    }
+    void inStepNoFrameIsLeftOut()
+    {
+        if (!w->watch())
+            w->page()->goVideo(videos[0]);
+        v()->setPaused(false);
+        QTRY_VERIFY(v()->framesShown() > 10);
+        QTRY_COMPARE(v()->property("options/framedrop"), u"no"_s);
+    }
     void hdrWindowWithoutRendererGoesBack()
     {
         if (QGuiApplication::platformName() != "wayland"_L1)

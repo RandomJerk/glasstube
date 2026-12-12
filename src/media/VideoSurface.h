@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 #pragma once
+#include "media/LateFrames.h"
+
 #include <QHash>
 #include <QOpenGLWidget>
 #include <QPointer>
@@ -9,6 +11,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 
 class QOpenGLFramebufferObject;
 class QOpenGLShaderProgram;
@@ -183,6 +186,9 @@ private:
     };
     QHash<QByteArray, Counted> m_lost;
     bool countLost(const QByteArrayView &name, qint64 now);
+    void keepInStep();
+    LateFrames m_late;
+    std::optional<bool> m_leaveOut; // what mpv was last told to do with late frames; not told yet at first
     QTimer m_due; // until the frame mpv handed over is due
     void releaseRenderContext();
     void updateMask();
