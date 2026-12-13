@@ -129,7 +129,10 @@ QString StatsPanel::video() const
 QString StatsPanel::color() const
 {
     const QString gamma = m_video->property("video-params/gamma");
-    return gamma.isEmpty() ? QString() : u"%1 (%2, %3)"_s.arg(m_video->dynamicRange(), m_video->property("video-params/primaries"), gamma);
+    if (gamma.isEmpty())
+        return {};
+    const QString colors = u"%1 (%2, %3)"_s.arg(m_video->dynamicRange(), m_video->property("video-params/primaries"), gamma);
+    return m_video->peakMeasuringOff() ? tr("%1, peak measuring off (graphics card busy)").arg(colors) : colors;
 }
 
 /// What arrives, beside what this part of the video needs: a download slower than the video shows here first.

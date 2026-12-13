@@ -764,6 +764,12 @@ void VideoSurface::beginLoading()
     m_loading = true;
     m_frames = 0;
     m_lost.clear();
+    m_peak = {};
+    m_peakNotHdr = false;
+    if (m_peakOff) { // the next video may fit the card: measure again
+        m_peakOff = false;
+        set("hdr-compute-peak", "auto");
+    }
     command({"stop"});
     Q_EMIT positionChanged();
     Q_EMIT stateChanged();
@@ -1270,6 +1276,21 @@ void VideoSurface::keepInStep()
     set("framedrop", leaveOut ? "vo" : "no");
 }
 
+/// The position moved on: is HDR peak measuring costing frames? Then it goes for the rest of this video (see PeakBudget).
+void VideoSurface::keepPeakInBudget()
+{
+    if (m_peakOff || m_peakNotHdr || !m_peak.overBudget(m_pos, framesLost("dropped")))
+        return;
+    const QString gamma = property("video-params/gamma");
+    if (gamma != "pq"_L1 && gamma != "hlg"_L1) { // the measuring only ever runs on HDR videos: SDR ones are left alone
+        m_peakNotHdr = !gamma.isEmpty(); // asked once per video
+        return;
+    }
+    m_peakOff = true;
+    set("hdr-compute-peak", "no");
+    qInfo("HDR: the graphics card falls behind; peak measuring is off for this video");
+}
+
 /// Called before each render: is the frame mpv has ready a new one, or the last one again?
 void VideoSurface::countFrame()
 {
@@ -1413,8 +1434,10 @@ void VideoSurface::drainEvents()
             continue;
         if (p->format == MPV_FORMAT_DOUBLE) {
             (name == "duration" ? m_duration : name == "time-pos" ? m_pos : m_buffered) = *static_cast<double *>(p->data);
-            if (name == "time-pos")
+            if (name == "time-pos") {
                 keepInStep();
+                keepPeakInBudget();
+            }
             Q_EMIT positionChanged();
         } else if (p->format == MPV_FORMAT_FLAG && name == "eof-reached") {
             const bool end = *static_cast<int *>(p->data);

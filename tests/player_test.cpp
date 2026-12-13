@@ -8,6 +8,7 @@
 #include "comments/CommentsPanel.h"
 #include "library/Library.h"
 #include "media/LateFrames.h"
+#include "media/PeakBudget.h"
 #include "media/Screenshot.h"
 #include "media/VideoSurface.h"
 #include "player/OverlaySlider.h"
@@ -1011,6 +1012,40 @@ private Q_SLOTS:
     }
     // An HDR window that gets no renderer must not leave the picture waiting forever: after three seconds the
     // picture is back in the widget, and HDR is not tried again.
+    // HDR peak measuring goes only when the card keeps losing frames, not after one burst (a full-screen switch, a seek).
+    void peakMeasuringGoesOnlyWhenTheCardFallsBehind()
+    {
+        const auto play = [](PeakBudget &b, double &pos, qint64 &dropped, int seconds, int lostEvery, int burstAt = -1) {
+            bool over = false;
+            for (int s = 0; s < seconds; ++s) {
+                if (s == burstAt)
+                    dropped += 60;
+                for (int f = 0; f < 60; ++f) { // one reading per frame, as time-pos changes
+                    if (lostEvery > 0 && s % lostEvery == 0 && f == 30)
+                        ++dropped;
+                    pos += 1.0 / 60;
+                    over = b.overBudget(pos, dropped) || over;
+                }
+            }
+            return over;
+        };
+        PeakBudget steady;
+        double pos = 100;
+        qint64 dropped = 0;
+        QVERIFY(!play(steady, pos, dropped, 60, 0, 30)); // a minute with one burst of 60 lost frames: measuring stays
+        QVERIFY(!play(steady, pos, dropped, 60, 4)); // a frame lost every fourth second: still fine (5 of 20)
+        QVERIFY(play(steady, pos, dropped, 30, 2)); // every second second: out of breath, measuring goes
+        QVERIFY(steady.overBudget(pos, dropped)); // and stays off for this video
+
+        PeakBudget seeking; // a seek starts the count again, and its first seconds are not counted
+        pos = 10;
+        dropped = 0;
+        QVERIFY(!play(seeking, pos, dropped, 15, 1));
+        pos = 500;
+        QVERIFY(!play(seeking, pos, dropped, 15, 1)); // 15 bad seconds after the seek: not yet 20 looked at
+        QVERIFY(play(seeking, pos, dropped, 10, 1));
+    }
+
     void lateFramesGoOnlyWhenBehind()
     {
         LateFrames f;

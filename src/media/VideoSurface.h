@@ -3,6 +3,7 @@
 
 #pragma once
 #include "media/LateFrames.h"
+#include "media/PeakBudget.h"
 
 #include <QHash>
 #include <QOpenGLWidget>
@@ -69,6 +70,8 @@ public:
     /// Frames left out since this video was opened: "dropped" because they came too late to show, "skipped" by the
     /// decoder to catch up, "late" shown but not on time. mpv counts anew after every seek; these go on, as on youtube.com.
     qint64 framesLost(const char *which) const { return m_lost.value(which).sum; }
+    /// HDR peak measuring was turned off for this video because the graphics card could not keep up (PeakBudget).
+    bool peakMeasuringOff() const { return m_peakOff; }
     /// Whether a video in the window of `in` would be shown as HDR now: the "HDR videos" setting allows it
     /// (GLASSTUBE_HDR=1 or =0 overrides the setting), the platform can do it, and on "automatic" the screen the window
     /// is on is in HDR mode. Ask before choosing a stream: StreamResolver takes the HDR format only when this says yes.
@@ -188,6 +191,10 @@ private:
     bool countLost(const QByteArrayView &name, qint64 now);
     void keepInStep();
     LateFrames m_late;
+    void keepPeakInBudget();
+    PeakBudget m_peak;
+    bool m_peakOff = false;
+    bool m_peakNotHdr = false; // this video is SDR: the rule has nothing to do
     std::optional<bool> m_leaveOut; // what mpv was last told to do with late frames; not told yet at first
     QTimer m_due; // until the frame mpv handed over is due
     void releaseRenderContext();
