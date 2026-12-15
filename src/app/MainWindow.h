@@ -8,6 +8,7 @@
 #include <QHash>
 #include <QJsonObject>
 #include <QMainWindow>
+#include <QPointer>
 
 #include <functional>
 
@@ -49,6 +50,10 @@ public:
     void reopenTab();
     void toggleTheater();
     void toggleFullscreen();
+    /// Full screen and back lay the window out several times (bars, side panel, then the new size). Until the new
+    /// size is in, nothing is drawn and the video keeps its size: one step on screen instead of four.
+    void beginSwitch();
+    void endSwitch();
     void togglePip();
     void stopAndGoHome();
     bool tabToCards(QObject *o, class QKeyEvent *k);
@@ -119,4 +124,7 @@ private:
     QList<QPair<QString, Video>> m_closed;
     int m_nextId = 1;
     bool m_theater = false;
+    bool m_switching = false;
+    class QTimer *m_switchTimer = nullptr;
+    QPointer<class WatchPage> m_heldPage;
 };

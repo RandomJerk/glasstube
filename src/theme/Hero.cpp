@@ -133,6 +133,41 @@ void Hero::back(QWidget *window, const QPixmap &pm, const QRect &from, const QRe
     });
 }
 
+void Hero::morph(QWidget *window, const QPixmap &pm, const QRect &from, QWidget *video, const QSize &content)
+{
+    if (Motion::ms(100) == 0 || pm.isNull() || !video)
+        return;
+    auto *h = new Hero(Morph, window);
+    h->m_pm = pm;
+    h->m_content = content;
+    h->m_target = video;
+    h->m_from = QRectF(window->mapFromGlobal(from.topLeft()), from.size());
+    h->m_to = QRectF(video->mapTo(window, QPoint()), video->size());
+    auto s = std::make_shared<Spring>(0, 320, 34);
+    s->target = 1;
+    auto first = std::make_shared<bool>(true);
+    FrameClock::self().run(h, [h, s, first](double dt) {
+        if (!h->m_target || !h->m_target->isVisible()) {
+            h->close();
+            return false;
+        }
+        h->m_to = QRectF(h->m_target->mapTo(h->window(), QPoint()), h->m_target->size()); // a layout may still follow
+        if (!*first) // the first tick comes after the work of the change itself: that time is not motion
+            s->step(dt);
+        *first = false;
+        h->m_t = s->value;
+        if (s->value > 0.985)
+            h->m_fade -= dt / 0.12;
+        h->redraw();
+        if (h->m_fade <= 0) {
+            h->close();
+            return false;
+        }
+        return true;
+    });
+    h->redraw();
+}
+
 void Hero::burst(QWidget *near, const QColor &c)
 {
     if (Motion::ms(100) == 0)
@@ -164,7 +199,9 @@ QRectF Hero::picture() const
 
 void Hero::redraw()
 {
-    const QRect now = picture().toAlignedRect().adjusted(-2, -2, 2, 2);
+    QRect now = picture().toAlignedRect().adjusted(-2, -2, 2, 2);
+    if (m_kind == Morph)
+        now |= m_to.toAlignedRect().adjusted(-2, -2, 2, 2);
     update(now.united(m_drawn));
     m_drawn = now;
 }
@@ -189,6 +226,22 @@ void Hero::paintEvent(QPaintEvent *)
         ring.setAlphaF(float(0.6 * (1 - m_t)));
         p.setPen(QPen(ring, 2.5 * (1 - m_t)));
         p.drawEllipse(c, 6 + 22 * out, 6 + 22 * out);
+        return;
+    }
+    if (m_kind == Morph) {
+        // The video is already at its new place underneath: covered until the picture has arrived there.
+        p.setOpacity(qBound(0.0, m_fade, 1.0));
+        const QRectF box = picture();
+        if (!box.contains(m_to))
+            p.fillRect(m_to, palette().color(QPalette::Window));
+        p.fillRect(box, Qt::black);
+        const auto fit = [this](const QRectF &in) {
+            if (m_content.isEmpty())
+                return in;
+            const QSizeF s = QSizeF(m_content).scaled(in.size(), Qt::KeepAspectRatio);
+            return QRectF(in.center() - QPointF(s.width() / 2, s.height() / 2), s);
+        };
+        p.drawPixmap(fit(box), m_pm, fit(QRectF(m_pm.rect())));
         return;
     }
     const QRectF r = picture();

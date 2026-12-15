@@ -1181,29 +1181,18 @@ void WatchPage::playNext()
 
 void WatchPage::setTheater(bool on)
 {
-    const QRect from = m_place;
-    const bool moves = on != m_theater && isVisible() && !outside() && !m_full && FrameClock::speed() > 0;
     m_theater = on;
     m_overlay->setModes(m_theater, m_full);
     relayout();
-    if (!moves || from.isEmpty() || from == m_place)
+}
+
+void WatchPage::holdVideo(bool on)
+{
+    if (m_held == on)
         return;
-    // One continuous change of size rather than a jump.
-    const QRect to = m_place;
-    const int radius = m_video->cornerRadius();
-    m_morph = Spring(0, 320, 34);
-    m_morph.target = 1;
-    m_video->setGeometry(from);
-    FrameClock::self().run(this, [this, from, to, radius](double dt) {
-        if (m_place != to || outside() || m_full) // something else was decided meanwhile
-            return false;
-        const bool more = m_morph.step(dt);
-        const double t = m_morph.value;
-        const auto mix = [t](int a, int b) { return qRound(a + (b - a) * t); };
-        m_video->setCornerRadius(more ? 0 : radius);
-        m_video->setGeometry(more ? QRect(mix(from.x(), to.x()), mix(from.y(), to.y()), mix(from.width(), to.width()), mix(from.height(), to.height())) : to);
-        return more;
-    });
+    m_held = on;
+    if (!on && !m_place.isEmpty())
+        placeVideo(m_place, m_placeRadius);
 }
 
 void WatchPage::setFullscreen(bool on)
@@ -1416,8 +1405,9 @@ void WatchPage::setPanelShown(bool on)
 void WatchPage::placeVideo(const QRect &r, int radius)
 {
     m_place = r;
+    m_placeRadius = radius;
     m_away->setGeometry(r);
-    if (!outside()) {
+    if (!outside() && !m_held) {
         m_video->setCornerRadius(radius);
         m_video->setGeometry(r);
     }

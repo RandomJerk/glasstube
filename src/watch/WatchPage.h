@@ -81,6 +81,9 @@ public:
     /// How much of that room is given, 0 to 1.
     double pulled() const { return m_pullMax > 0 ? m_pull.value / m_pullMax : 0; }
     void setFullscreen(bool on);
+    /// While held, the video keeps its place and size however often the page is laid out; released, it takes the
+    /// last place once. For changes that lay the page out several times in a row (full screen, theater).
+    void holdVideo(bool on);
     bool pip() const { return bool(m_pip); }
     bool outside() const { return pip(); }
     bool leftBehind() const { return m_leftBehind; } // it floats because its page was left
@@ -182,6 +185,8 @@ private:
     QScrollArea *m_infoArea;
     QTabWidget *m_panel, *m_panel2;
     QRect m_place;
+    int m_placeRadius = 0;
+    bool m_held = false;
     bool m_panelShown = true, m_infoInPanel = false, m_two = false;
     QWidget *m_infoBox = nullptr;
     QWidget *m_grip, *m_split;
@@ -219,7 +224,6 @@ private:
     EndScreen *m_end;
     void ended();
     bool m_prepared = false;
-    Spring m_morph;
     double m_resumeAt = 0, m_marked = 0;
     int m_panelWidth = 400, m_chapterAt = -1;
     qint64 m_rydLikes = -1, m_rydDislikes = -1;

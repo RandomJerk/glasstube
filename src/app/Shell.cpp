@@ -75,7 +75,8 @@ void Shell::setForcedHidden(bool on)
         return;
     m_forced = on;
     m_side = wanted();
-    apply(!on);
+    // At once, both ways: the video beside it would be given a new size at every step of a slide.
+    apply(false);
 }
 
 void Shell::resizeEvent(QResizeEvent *e)

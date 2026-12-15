@@ -20,6 +20,7 @@
 #include "settings/SettingsDialog.h"
 #include "shorts/ShortsPool.h"
 #include "shorts/ShortsView.h"
+#include "theme/FrameClock.h"
 #include "theme/Glass.h"
 #include "theme/GlassPane.h"
 #include "theme/Glyphs.h"
@@ -55,6 +56,7 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QOpenGLWidget>
+#include <QPixmap>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRegularExpression>
@@ -342,21 +344,65 @@ void MainWindow::toggleTheater()
     WatchPage *w = watch();
     if (!w)
         return;
+    // The video's picture makes the move; the video itself gets its new size once, underneath.
+    QPixmap picture;
+    QRect from;
+    if (!isFullScreen() && w->isVisible() && !w->outside() && FrameClock::speed() > 0 && w->surface()->position() > 0) {
+        picture = QPixmap::fromImage(w->surface()->grab());
+        from = QRect(w->surface()->mapToGlobal(QPoint()), w->surface()->size());
+    }
     if (isFullScreen())
         toggleFullscreen();
     m_theater = !m_theater;
     Settings::Player::theater.set(m_theater);
+    w->holdVideo(true);
     w->setTheater(m_theater);
     syncChrome();
+    if (!m_switching)
+        w->holdVideo(false);
+    if (!picture.isNull() && !m_switching)
+        Hero::morph(this, picture, from, w->surface(), w->surface()->videoSize());
+}
+
+void MainWindow::beginSwitch()
+{
+    if (!m_switchTimer) {
+        m_switchTimer = new QTimer(this);
+        m_switchTimer->setSingleShot(true);
+        connect(m_switchTimer, &QTimer::timeout, this, &MainWindow::endSwitch);
+    }
+    if (!m_switching) {
+        m_switching = true;
+        setUpdatesEnabled(false);
+        m_heldPage = watch();
+        if (m_heldPage)
+            m_heldPage->holdVideo(true);
+    }
+    m_switchTimer->start(150); // the new size normally arrives long before; this is for when none does
+}
+
+void MainWindow::endSwitch()
+{
+    if (!m_switching)
+        return;
+    m_switching = false;
+    m_switchTimer->stop();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest); // bars shown or hidden: laid out now, not later
+    if (m_heldPage)
+        m_heldPage->holdVideo(false);
+    m_heldPage = nullptr;
+    setUpdatesEnabled(true);
 }
 
 void MainWindow::toggleFullscreen()
 {
     // Only this one flag changes: maximized, tiled, position and size are KWin's to keep.
     if (isFullScreen()) {
+        beginSwitch();
         setWindowState(windowState() & ~Qt::WindowFullScreen);
     } else if (watch()) {
         watch()->setPip(false);
+        beginSwitch();
         // First, or the focus may be in the tab row or the bar: full screen hides them, the focus moves on to the list of
         // sections, and a list that gets the focus chooses its first line, Home. The video was left for it.
         watch()->overlay()->setFocus();
@@ -1180,6 +1226,8 @@ void MainWindow::openSearch(bool on)
 void MainWindow::resizeEvent(QResizeEvent *e)
 {
     QMainWindow::resizeEvent(e);
+    if (m_switching)
+        m_switchTimer->start(0); // after the layouts this size brings
     fitToolBar();
     if (m_toast && m_toast->isVisible())
         m_toast->settle();

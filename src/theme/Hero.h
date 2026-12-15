@@ -20,6 +20,9 @@ public:
     static void fly(QWidget *window, const QPixmap &pm, const QRect &from, const QPoint &to);
     /// The other way: a picture shrinks into its card.
     static void back(QWidget *window, const QPixmap &pm, const QRect &from, const QRect &to);
+    /// The video's last picture goes from where it was to where `video` is now, then fades: the video itself is
+    /// given its new size once, not at every step. `content` is the video's own size, for the bars beside it.
+    static void morph(QWidget *window, const QPixmap &pm, const QRect &from, QWidget *video, const QSize &content);
     /// A little burst of sparks around a point.
     static void burst(QWidget *near, const QColor &c);
 
@@ -27,7 +30,7 @@ protected:
     void paintEvent(QPaintEvent *) override;
 
 private:
-    enum Kind { Enter, Fly, Burst, Back };
+    enum Kind { Enter, Fly, Burst, Back, Morph };
     Hero(Kind k, QWidget *window);
     QRectF picture() const;
     /// Asks for the part of the window that the moving thing covers now or covered a frame ago.
@@ -37,6 +40,8 @@ private:
     QPixmap m_pm;
     QRectF m_from, m_to;
     QColor m_color;
+    QSize m_content;
+    QPointer<QWidget> m_target;
     double m_t = 0, m_fade = 1;
     bool m_leaving = false; // the video has its own picture: fade away
 };
