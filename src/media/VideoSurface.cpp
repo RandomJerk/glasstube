@@ -683,6 +683,7 @@ void VideoSurface::start()
     MediaCache::attach(m_mpv);
     for (const char *d : {"time-pos", "duration", "demuxer-cache-time"})
         mpv_observe_property(m_mpv, 0, d, MPV_FORMAT_DOUBLE);
+    mpv_observe_property(m_mpv, 0, "avsync", MPV_FORMAT_DOUBLE);
     mpv_observe_property(m_mpv, 0, "eof-reached", MPV_FORMAT_FLAG);
     mpv_observe_property(m_mpv, 0, "dwidth", MPV_FORMAT_INT64);
     mpv_observe_property(m_mpv, 0, "dheight", MPV_FORMAT_INT64);
@@ -1266,10 +1267,10 @@ bool VideoSurface::countLost(const QByteArrayView &name, qint64 now)
 /// The position moved on, about once a frame: tell mpv whether to leave late frames out from here (see LateFrames).
 void VideoSurface::keepInStep()
 {
-    double behind = 0; // seconds the picture is behind the sound
+    // Seconds the picture is behind the sound, as mpv last reported it. Never asked for here: the question waits for
+    // mpv's own thread, which can be busy for 200 ms while the video changes size, and the whole window would wait.
     // Without sound there is nothing to be in step with, and mpv's own rule stays.
-    const bool known = mpv_get_property(m_mpv, "avsync", MPV_FORMAT_DOUBLE, &behind) >= 0;
-    const bool leaveOut = !known || m_late.leaveOut(behind);
+    const bool leaveOut = !m_behind || m_late.leaveOut(*m_behind);
     if (m_leaveOut == leaveOut)
         return;
     m_leaveOut = leaveOut;
@@ -1432,6 +1433,10 @@ void VideoSurface::drainEvents()
         const QByteArrayView name(p->name);
         if (p->format == MPV_FORMAT_INT64 && countLost(name, *static_cast<qint64 *>(p->data)))
             continue;
+        if (name == "avsync") { // no value: no sound
+            m_behind = p->format == MPV_FORMAT_DOUBLE ? std::optional<double>(*static_cast<double *>(p->data)) : std::nullopt;
+            continue;
+        }
         if (p->format == MPV_FORMAT_DOUBLE) {
             (name == "duration" ? m_duration : name == "time-pos" ? m_pos : m_buffered) = *static_cast<double *>(p->data);
             if (name == "time-pos") {

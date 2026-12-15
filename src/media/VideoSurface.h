@@ -196,6 +196,7 @@ private:
     bool m_peakOff = false;
     bool m_peakNotHdr = false; // this video is SDR: the rule has nothing to do
     std::optional<bool> m_leaveOut; // what mpv was last told to do with late frames; not told yet at first
+    std::optional<double> m_behind; // "avsync" as mpv last reported it; none without sound
     QTimer m_due; // until the frame mpv handed over is due
     void releaseRenderContext();
     void updateMask();
